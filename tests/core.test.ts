@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePlayers, clampGroupCount, shuffle } from '../src/core/players';
+import { parsePlayers, clampGroupCount, nextPowerOfTwo, shuffle } from '../src/core/players';
 import {
   formatSets,
   globalResult,
@@ -41,6 +41,26 @@ describe('clampGroupCount', () => {
 
   it('keeps at least one group', () => {
     expect(clampGroupCount(0, 1)).toBe(1);
+  });
+});
+
+describe('nextPowerOfTwo', () => {
+  it('keeps exact powers of two', () => {
+    expect(nextPowerOfTwo(2)).toBe(2);
+    expect(nextPowerOfTwo(4)).toBe(4);
+    expect(nextPowerOfTwo(16)).toBe(16);
+  });
+
+  it('rounds up to fit the participants', () => {
+    expect(nextPowerOfTwo(3)).toBe(4);
+    expect(nextPowerOfTwo(5)).toBe(8);
+    expect(nextPowerOfTwo(20)).toBe(32);
+    expect(nextPowerOfTwo(33)).toBe(64);
+  });
+
+  it('never returns less than two', () => {
+    expect(nextPowerOfTwo(0)).toBe(2);
+    expect(nextPowerOfTwo(1)).toBe(2);
   });
 });
 

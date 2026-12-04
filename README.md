@@ -37,6 +37,8 @@ npm run check     # svelte-check + TypeScript
   - grupos + eliminatoria.
 - Sets libres: se añaden los sets jugados y el resultado global se calcula como
   sets ganados (`3-1`). Validación configurable de puntos y diferencia.
+- Eliminatorias con cualquier número de participantes: el cuadro se amplía a la
+  potencia de dos siguiente y los huecos se rellenan automáticamente con BYEs.
 - Empates permitidos en grupos, prohibidos en eliminatoria.
 - Walkover por incomparecencia.
 - Cuadro interactivo con `brackets-viewer`; clic en un partido para editar sets.

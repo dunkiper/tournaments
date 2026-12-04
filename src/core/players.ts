@@ -67,3 +67,13 @@ export function clampGroupCount(groupCount: number, playerCount: number): number
   const requested = Math.max(1, Math.floor(Number(groupCount) || 1));
   return Math.min(requested, Math.max(1, Math.floor(playerCount / 2)));
 }
+
+/**
+ * Devuelve la potencia de dos más pequeña que puede albergar a todos los
+ * participantes. Las eliminatorias de la librería exigen un tamaño potencia
+ * de dos; los huecos se rellenan con BYEs.
+ */
+export function nextPowerOfTwo(value: number): number {
+  const count = Math.max(2, Math.ceil(value));
+  return 2 ** Math.ceil(Math.log2(count));
+}

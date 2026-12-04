@@ -1,6 +1,6 @@
 import type { CustomParticipant, Database, Id, Match, Participant, Stage } from 'brackets-model';
 import { newId } from './ids';
-import { clampGroupCount } from './players';
+import { clampGroupCount, nextPowerOfTwo } from './players';
 import { exportDb, getManager, loadDb, resetManager } from './manager';
 import { tableTennisRankingFormula } from './standings';
 import {
@@ -84,6 +84,7 @@ export async function initializeStages(
       type: config.format === 'double_elimination' ? 'double_elimination' : 'single_elimination',
       seeding,
       settings: {
+        size: nextPowerOfTwo(players.length),
         seedOrdering: ['inner_outer'],
         balanceByes: true,
         grandFinal: config.grandFinal,
@@ -166,6 +167,7 @@ export async function generatePlayoffs(record: TournamentRecord): Promise<Tourna
     type: record.config.elimination === 'double' ? 'double_elimination' : 'single_elimination',
     seedingIds: qualified,
     settings: {
+      size: nextPowerOfTwo(qualified.length),
       seedOrdering: ['inner_outer'],
       balanceByes: true,
       grandFinal: record.config.grandFinal,

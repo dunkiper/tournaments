@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { parsePlayers, shuffle } from '../../core/players';
+  import { parsePlayers, shuffle, nextPowerOfTwo } from '../../core/players';
   import { formatLabel } from '../../core/tournament';
   import type {
     EliminationType,
@@ -48,13 +48,15 @@
   $: playerCount = players.length;
   $: maxGroups = Math.max(1, Math.floor(playerCount / 2));
   $: groupSize = groupCount > 0 ? Math.ceil(playerCount / groupCount) : 0;
-  $: qualifiersMax = Math.max(1, groupSize);
+  $: qualifiersMax = Math.max(1, Math.floor(playerCount / Math.max(1, groupCount)));
   $: needsGroups = format === 'round_robin' || format === 'groups_then_elimination';
   $: needsElimination =
     format === 'single_elimination' ||
     format === 'double_elimination' ||
     format === 'groups_then_elimination';
   $: totalQualified = needsGroups ? groupCount * qualifiersPerGroup : playerCount;
+  $: bracketSize = needsElimination ? nextPowerOfTwo(totalQualified) : 0;
+  $: byeCount = needsElimination ? bracketSize - totalQualified : 0;
   $: canCreate =
     name.trim().length > 0 &&
     playerCount >= 2 &&
@@ -311,6 +313,9 @@
         <p>{formatLabel(format)} · {playerCount} jugadores</p>
         {#if needsGroups}
           <p>{groupCount} grupos · {qualifiersPerGroup} clasificados por grupo</p>
+        {/if}
+        {#if needsElimination && byeCount > 0}
+          <p>Cuadro de {bracketSize}: se añadirán {byeCount} BYEs para completarlo.</p>
         {/if}
         <p>Sets a {pointsToWin} puntos, ganar por {winBy}.</p>
       </div>
