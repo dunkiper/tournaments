@@ -25,7 +25,13 @@ async function requireAuth(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<void> {
-  if (PUBLIC_PATHS.has(request.raw.url ?? '')) return;
+  const url = request.raw.url ?? '';
+
+  // Solo las rutas de la API requieren autenticación. El resto (SPA estática,
+  // assets, etc.) se sirve sin sesión; el cliente decidirá si mostrar el login.
+  if (!url.startsWith('/api/')) return;
+
+  if (PUBLIC_PATHS.has(url)) return;
 
   // El id de sesión puede venir por cookie o por query param (usado por SSE
   // ya que EventSource no permite cabeceras personalizadas).
