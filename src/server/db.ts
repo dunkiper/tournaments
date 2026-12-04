@@ -1,6 +1,8 @@
 import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { compare } from 'bcryptjs';
 import type {
   TournamentRecord,
   TournamentStatus,
@@ -32,6 +34,13 @@ interface TournamentRow {
   updated_at: string;
 }
 
+export interface Session {
+  id: string;
+  userId: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
 export interface TournamentStore {
   list(): TournamentSummary[];
   get(id: string): TournamentRecord | null;
@@ -39,6 +48,14 @@ export interface TournamentStore {
   update(id: string, record: TournamentRecord, expectedVersion: number): TournamentRecord;
   remove(id: string): boolean;
   getSnapshots(tournamentId: string): Array<{ id: number; created_at: string }>;
+  /** Valida las credenciales del administrador contra las variables de entorno. */
+  validateAdminCredentials(user: string, password: string): Promise<boolean>;
+  /** Crea una sesión para el usuario y devuelve el id de sesión. */
+  createSession(userId: string, maxAgeMs: number): Promise<string>;
+  /** Devuelve la sesión si existe y no ha expirado. */
+  getSession(id: string): Session | null;
+  /** Elimina una sesión por su id. */
+  deleteSession(id: string): void;
   close(): void;
   dbPath: string;
 }
@@ -75,7 +92,38 @@ export function createStore(path: string): TournamentStore {
 
     CREATE INDEX IF NOT EXISTS idx_snapshots_tournament
       ON snapshots (tournament_id, id DESC);
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_sessions_expires
+      ON sessions (expires_at);
   `);
+
+  const deleteExpiredSessions = db.prepare(
+    'DELETE FROM sessions WHERE expires_at < ?',
+  );
+
+  const insertSession = db.prepare(`
+    INSERT INTO sessions (id, user_id, expires_at, created_at)
+    VALUES (@id, @user_id, @expires_at, @created_at)
+  `);
+
+  const selectSession = db.prepare(
+    'SELECT * FROM sessions WHERE id = ? AND expires_at > ?',
+  );
+
+  const deleteSession = db.prepare('DELETE FROM sessions WHERE id = ?');
+
+  const deleteSessionsByUser = db.prepare(
+    'DELETE FROM sessions WHERE user_id = ?',
+  );
+
+  deleteExpiredSessions.run(new Date().toISOString());
 
   const selectAll = db.prepare('SELECT * FROM tournaments ORDER BY updated_at DESC');
   const selectById = db.prepare('SELECT * FROM tournaments WHERE id = ?');
@@ -232,6 +280,47 @@ export function createStore(path: string): TournamentStore {
         'SELECT id, created_at FROM snapshots WHERE tournament_id = ? ORDER BY id DESC LIMIT 50',
       ).all(tournamentId) as Array<{ id: number; created_at: string }>;
       return rows;
+    },
+
+    async validateAdminCredentials(user: string, password: string): Promise<boolean> {
+      const adminUser = process.env.ADMIN_USER;
+      const adminHash = process.env.ADMIN_PASSWORD_HASH;
+      if (!adminUser || !adminHash) return false;
+      if (user !== adminUser) return false;
+      return compare(password, adminHash);
+    },
+
+    async createSession(userId: string, maxAgeMs: number): Promise<string> {
+      const id = randomUUID();
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + maxAgeMs);
+      const createdAt = now.toISOString();
+
+      insertSession.run({
+        id,
+        user_id: userId,
+        expires_at: expiresAt.toISOString(),
+        created_at: createdAt,
+      });
+
+      return id;
+    },
+
+    getSession(id: string) {
+      const row = selectSession.get(id, new Date().toISOString()) as
+        | { id: string; user_id: string; expires_at: string; created_at: string }
+        | undefined;
+      if (!row) return null;
+      return {
+        id: row.id,
+        userId: row.user_id,
+        expiresAt: row.expires_at,
+        createdAt: row.created_at,
+      };
+    },
+
+    deleteSession(id: string) {
+      deleteSession.run(id);
     },
 
     close() {

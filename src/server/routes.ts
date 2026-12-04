@@ -5,8 +5,55 @@ import type { TournamentRecord } from '../core/types';
 import { ConflictError, NotFoundError, type TournamentStore } from './db';
 import type { EventHub } from './events';
 
+const PUBLIC_PATHS = new Set([
+  '/api/health',
+  '/api/login',
+  '/api/session',
+  '/api/logout',
+]);
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Middleware de autenticación. Requiere una sesión activa para acceder a las
+ * rutas protegidas. Las rutas públicas (health, login, session, logout) se
+ * dejan pasar.
+ */
+async function requireAuth(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<void> {
+  const url = request.raw.url ?? '';
+
+  // Solo las rutas de la API requieren autenticación. El resto (SPA estática,
+  // assets, etc.) se sirve sin sesión; el cliente decidirá si mostrar el login.
+  if (!url.startsWith('/api/')) return;
+
+  if (PUBLIC_PATHS.has(url)) return;
+
+  // El id de sesión puede venir por cookie o por query param (usado por SSE
+  // ya que EventSource no permite cabeceras personalizadas).
+  const sessionId =
+    (request.query as { session?: string })?.session ??
+    request.cookies?.['session-id'];
+
+  if (!sessionId) {
+    return reply.code(401).send({
+      error: 'unauthenticated',
+      message: 'No hay una sesión activa. Inicia sesión.',
+    });
+  }
+
+  const store = (request.server as unknown as { store: TournamentStore }).store;
+  const session = store.getSession(sessionId);
+  if (!session) {
+    return reply.code(401).send({
+      error: 'unauthenticated',
+      message: 'Sesión inválida o expirada. Inicia sesión de nuevo.',
+    });
+  }
 }
 
 /**
@@ -62,11 +109,93 @@ export function registerRoutes(
   store: TournamentStore,
   hub: EventHub,
 ): void {
+  // Hacer el store accesible desde los middlewares de auth
+  app.decorate('store', store);
+
+  // Middleware de autenticación para todas las rutas de la API
+  app.addHook('onRequest', requireAuth);
+
   app.get('/api/health', async () => ({
     ok: true,
     service: 'tournaments',
     time: new Date().toISOString(),
   }));
+
+  app.post('/api/login', async (request, reply) => {
+    const { user, password } = request.body as {
+      user?: string;
+      password?: string;
+    };
+
+    if (!user || !password) {
+      return reply.code(400).send({
+        error: 'invalid_credentials',
+        message: 'Usuario y contraseña son obligatorios.',
+      });
+    }
+
+    const valid = await store.validateAdminCredentials(user, password);
+    if (!valid) {
+      return reply.code(401).send({
+        error: 'invalid_credentials',
+        message: 'Usuario o contraseña incorrectos.',
+      });
+    }
+
+    const maxAgeMs = Number(process.env.SESSION_MAX_AGE ?? 86_400_000);
+    const sessionId = await store.createSession(user, maxAgeMs);
+
+    const secure = process.env.SESSION_SECURE === 'true';
+    const sameSite = (process.env.SESSION_SAME_SITE ?? 'lax') as
+      | 'lax'
+      | 'strict'
+      | 'none'
+      | undefined;
+
+    reply.setCookie('session-id', sessionId, {
+      path: process.env.SESSION_PATH ?? '/',
+      domain: process.env.SESSION_DOMAIN || undefined,
+      httpOnly: true,
+      secure,
+      sameSite,
+      maxAge: maxAgeMs / 1000,
+    });
+
+    return reply.code(200).send({ ok: true, user });
+  });
+
+  app.get('/api/session', async (request, reply) => {
+    const sessionId = request.cookies?.['session-id'];
+    if (!sessionId) {
+      return reply.code(200).send({ authenticated: false });
+    }
+
+    const session = store.getSession(sessionId);
+    if (!session) {
+      reply.clearCookie('session-id', {
+        path: process.env.SESSION_PATH ?? '/',
+        domain: process.env.SESSION_DOMAIN || undefined,
+      });
+      return reply.code(200).send({ authenticated: false });
+    }
+
+    return reply.code(200).send({
+      authenticated: true,
+      user: session.userId,
+    });
+  });
+
+  app.post('/api/logout', async (request, reply) => {
+    const sessionId = request.cookies?.['session-id'];
+    if (sessionId) {
+      store.deleteSession(sessionId);
+    }
+    reply.clearCookie('session-id', {
+      path: process.env.SESSION_PATH ?? '/',
+      domain: process.env.SESSION_DOMAIN || undefined,
+    });
+    return reply.code(200).send({ ok: true });
+  });
 
   app.get('/api/tournaments', async () => store.list());
 

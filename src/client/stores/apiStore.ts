@@ -8,6 +8,13 @@ export class StoreConflictError extends Error {
   }
 }
 
+export class StoreUnauthenticatedError extends Error {
+  constructor() {
+    super('No hay una sesión activa o ha expirado.');
+    this.name = 'StoreUnauthenticatedError';
+  }
+}
+
 async function errorFrom(response: Response): Promise<Error> {
   let detail = '';
   try {
@@ -31,6 +38,7 @@ async function conflictFrom(response: Response): Promise<StoreConflictError> {
 }
 
 async function readJson<T>(response: Response): Promise<T> {
+  if (response.status === 401) throw new StoreUnauthenticatedError();
   if (!response.ok) throw await errorFrom(response);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
@@ -103,6 +111,41 @@ export const apiStore: TournamentStore = {
     } finally {
       clearTimeout(timeout);
     }
+  },
+
+  async login(user: string, password: string): Promise<void> {
+    const response = await fetch('/api/login', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ user, password }),
+    });
+
+    if (response.status === 401) {
+      throw new Error('Usuario o contraseña incorrectos.');
+    }
+    if (!response.ok) {
+      throw await errorFrom(response);
+    }
+    await response.json();
+  },
+
+  async logout(): Promise<void> {
+    await fetch('/api/logout', {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+    });
+  },
+
+  async checkSession(): Promise<boolean> {
+    const response = await fetch('/api/session', {
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) return false;
+    const body = (await response.json()) as { authenticated?: boolean };
+    return body.authenticated === true;
   },
 
   async list(): Promise<TournamentSummary[]> {

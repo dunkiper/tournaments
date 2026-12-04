@@ -1,4 +1,8 @@
+import dotenv from 'dotenv';
+dotenv.config();
+
 import Fastify from 'fastify';
+import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -17,6 +21,10 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const app = Fastify({
     logger: options.logger ?? true,
     bodyLimit: 8 * 1024 * 1024,
+  });
+
+  await app.register(fastifyCookie, {
+    secret: process.env.SESSION_SECRET ?? 'cambia_este_secreto_en_desarrollo',
   });
 
   const databasePath =
