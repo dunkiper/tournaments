@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { Match } from 'brackets-model';
 import { parsePlayers, clampGroupCount, nextPowerOfTwo, shuffle } from '../src/core/players';
+import { isByeMatch, isMatchPlayable } from '../src/core/tournament';
 import {
   formatSets,
   globalResult,
@@ -71,6 +73,30 @@ describe('shuffle', () => {
     expect(output).toHaveLength(input.length);
     expect([...output].sort()).toEqual([...input].sort());
     expect(input).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+describe('isMatchPlayable', () => {
+  const asMatch = (opponent1: unknown, opponent2: unknown): Match =>
+    ({ opponent1, opponent2 }) as unknown as Match;
+
+  it('is playable when both sides have a participant', () => {
+    expect(isMatchPlayable(asMatch({ id: 1 }, { id: 2 }))).toBe(true);
+  });
+
+  it('is not playable with TBD slots', () => {
+    expect(isMatchPlayable(asMatch({ id: null }, { id: null }))).toBe(false);
+    expect(isMatchPlayable(asMatch({ id: 1 }, { id: null }))).toBe(false);
+    expect(isMatchPlayable(asMatch(null, { id: 2 }))).toBe(false);
+  });
+
+  it('is not playable for empty bracket placeholders', () => {
+    expect(isMatchPlayable(asMatch(null, null))).toBe(false);
+  });
+
+  it('only treats null slots as BYE, not TBD objects', () => {
+    expect(isByeMatch(asMatch(null, { id: 2 }))).toBe(true);
+    expect(isByeMatch(asMatch({ id: null }, { id: 2 }))).toBe(false);
   });
 });
 

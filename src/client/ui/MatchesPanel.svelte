@@ -4,6 +4,7 @@
   import {
     isByeMatch,
     isMatchDone,
+    isMatchPlayable,
     matchNote,
     matchSets,
     matchWalkover,
@@ -18,6 +19,7 @@
   let filter: 'pending' | 'all' = 'pending';
 
   $: matches = record.db.match
+    .filter(isMatchPlayable)
     .filter((match) => filter === 'all' || !isMatchDone(match))
     .slice()
     .sort((a, b) => {
@@ -74,13 +76,11 @@
     <div class="match-list">
       {#each matches as match (match.id)}
         {@const [nameA, nameB] = names(match)}
-        {@const bye = isByeMatch(match)}
         {@const walkover = matchWalkover(match)}
         <button
           class="match-row card"
           class:done={isMatchDone(match)}
           type="button"
-          disabled={bye}
           on:click={() => onEdit(match)}
         >
           <div class="match-context">

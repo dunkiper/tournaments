@@ -48,7 +48,14 @@ export function roundLabel(record: TournamentRecord, match: Match): string {
   }
 
   if (stage.type === 'double_elimination') {
-    return `Ronda ${round.number}`;
+    const group = record.db.group.find((item) => item.id === match.group_id);
+    if (group?.number === 2) {
+      return match.number === 1 ? 'Gran final' : 'Gran final · reset';
+    }
+    if (group?.number === 1) {
+      return `Cuadro de perdedores · Ronda ${round.number}`;
+    }
+    return `Cuadro de ganadores · Ronda ${round.number}`;
   }
 
   const rounds = record.db.round.filter((item) => item.stage_id === stage.id);

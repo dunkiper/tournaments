@@ -183,6 +183,21 @@ export function isByeMatch(match: Match): boolean {
   return match.opponent1 === null || match.opponent2 === null;
 }
 
+/** Un slot tiene jugador cuando existe y su id no es nulo. */
+export function hasParticipant(
+  slot: Match['opponent1'] | Match['opponent2'] | null | undefined,
+): boolean {
+  return slot !== null && slot !== undefined && slot.id !== null && slot.id !== undefined;
+}
+
+/**
+ * Un partido es jugable cuando ambos lados tienen jugador asignado. Los
+ * partidos con TBD, BYEs o placeholders del cuadro no se pueden registrar.
+ */
+export function isMatchPlayable(match: Match): boolean {
+  return hasParticipant(match.opponent1) && hasParticipant(match.opponent2);
+}
+
 export function isMatchDone(match: Match): boolean {
   return (
     match.status === MatchStatus.Completed ||
