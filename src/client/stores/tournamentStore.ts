@@ -83,6 +83,18 @@ export function getStoreMode(): StoreMode {
   return active.mode;
 }
 
+export async function login(user: string, password: string): Promise<void> {
+  await apiStore.login?.(user, password);
+}
+
+export async function logout(): Promise<void> {
+  await apiStore.logout?.();
+}
+
+export async function checkSession(): Promise<boolean> {
+  return apiStore.checkSession?.() ?? false;
+}
+
 export function subscribeToStore(listener: (event: StoreEvent) => void): () => void {
   return active.subscribe?.(listener) ?? (() => {});
 }

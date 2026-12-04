@@ -5,3 +5,5 @@ public/vendor
 .DS_Store
 *.local
 data
+.env
+!.env.example

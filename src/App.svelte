@@ -3,22 +3,30 @@
   import Home from './client/ui/Home.svelte';
   import Wizard from './client/ui/Wizard.svelte';
   import TournamentView from './client/ui/TournamentView.svelte';
+  import Login from './client/ui/Login.svelte';
   import { createTournament, loadTournament } from './core/tournament';
   import {
+    checkSession,
     getTournamentStore,
     initTournamentStore,
+    login,
+    logout,
     subscribeToStore,
   } from './client/stores/tournamentStore';
-  import { StoreConflictError } from './client/stores/apiStore';
+  import {
+    StoreConflictError,
+    StoreUnauthenticatedError,
+  } from './client/stores/apiStore';
   import type { StoreEvent, StoreMode } from './client/stores/storeTypes';
   import type { NewTournamentInput, TournamentRecord, TournamentSummary } from './core/types';
 
-  type View = 'home' | 'wizard' | 'tournament';
+  type View = 'home' | 'wizard' | 'tournament' | 'login';
 
   let view: View = 'home';
   let summaries: TournamentSummary[] = [];
   let current: TournamentRecord | null = null;
   let loading = true;
+  let authenticated = false;
   let storeMode: StoreMode = 'local';
   let unsubscribeStore: (() => void) | undefined;
   let storeQueue: Promise<void> = Promise.resolve();
@@ -29,8 +37,15 @@
     try {
       const init = await initTournamentStore();
       storeMode = init.mode;
-      summaries = await getTournamentStore().list();
+
       if (init.mode === 'server') {
+        authenticated = await checkSession();
+        if (!authenticated) {
+          view = 'login';
+          loading = false;
+          return;
+        }
+
         unsubscribeStore = subscribeToStore(handleStoreEvent);
         if (init.migrated > 0) {
           notify(
@@ -40,6 +55,8 @@
           );
         }
       }
+
+      summaries = await getTournamentStore().list();
     } catch (error) {
       notify(errorMessage(error), 'error');
     } finally {
@@ -100,9 +117,33 @@
         }
         await refreshList();
         notify(error.message, 'error');
+      } else if (error instanceof StoreUnauthenticatedError) {
+        authenticated = false;
+        view = 'login';
+        notify('Tu sesión ha expirado. Inicia sesión de nuevo.', 'error');
+      } else {
+        notify(errorMessage(error), 'error');
       }
       throw error;
     }
+  }
+
+  async function handleLogin() {
+    authenticated = true;
+    view = 'home';
+    summaries = await getTournamentStore().list();
+    if (storeMode === 'server') {
+      unsubscribeStore = subscribeToStore(handleStoreEvent);
+    }
+    notify('Sesión iniciada.');
+  }
+
+  async function handleLogout() {
+    await logout();
+    authenticated = false;
+    current = null;
+    view = 'login';
+    notify('Sesión cerrada.');
   }
 
   async function reloadCurrent(id: string) {
@@ -193,6 +234,17 @@
         <span class="sync-dot"></span>
         {storeMode === 'server' ? 'Servidor' : 'Local'}
       </span>
+      {#if storeMode === 'server'}
+        {#if authenticated}
+          <button
+            class="btn ghost small"
+            type="button"
+            on:click={handleLogout}
+          >
+            Cerrar sesión
+          </button>
+        {/if}
+      {/if}
       {#if view !== 'home'}
         <button class="btn ghost" type="button" on:click={goHome}>Inicio</button>
       {/if}
@@ -204,6 +256,8 @@
       <div class="empty-state">
         <p>Cargando torneos…</p>
       </div>
+    {:else if view === 'login'}
+      <Login onLogin={handleLogin} {notify} />
     {:else if view === 'home'}
       <Home
         {summaries}
