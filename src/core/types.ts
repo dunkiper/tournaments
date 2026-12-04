@@ -61,6 +61,8 @@ export interface TournamentRecord {
   updatedAt: string;
   config: TournamentConfig;
   db: Database;
+  /** Versión del registro en el servidor. Ausente en modo local. */
+  version?: number;
 }
 
 export interface TournamentSummary {
@@ -71,6 +73,7 @@ export interface TournamentSummary {
   updatedAt: string;
   participantCount: number;
   format: TournamentFormat;
+  version?: number;
 }
 
 export interface PlayerInput {

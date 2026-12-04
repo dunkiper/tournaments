@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-server
+data
+public/vendor
+.git
+.gitignore
+.DS_Store
+*.local
+tests
+README.md
+plan-torneos-tenis-mesa.md

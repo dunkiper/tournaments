@@ -301,6 +301,7 @@ export function summaryFromRecord(record: TournamentRecord): TournamentSummary {
     updatedAt: record.updatedAt,
     participantCount: record.db.participant.length,
     format: record.config.format,
+    version: record.version,
   };
 }
 
