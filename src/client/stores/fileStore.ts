@@ -1,4 +1,5 @@
 import { SCHEMA_VERSION, type TournamentRecord } from '../../core/types';
+import { validateTournamentRecord } from '../../core/validate';
 
 export function downloadJson(record: TournamentRecord): void {
   const blob = new Blob([JSON.stringify(record, null, 2)], {
@@ -32,32 +33,7 @@ export async function readRecordFile(file: File): Promise<TournamentRecord> {
   } catch {
     throw new Error('El archivo no es un JSON válido.');
   }
-  return validateRecord(data);
-}
-
-export function validateRecord(data: unknown): TournamentRecord {
-  if (!data || typeof data !== 'object') {
-    throw new Error('El archivo no contiene un torneo.');
-  }
-  const record = data as Partial<TournamentRecord>;
-  if (record.schemaVersion !== SCHEMA_VERSION) {
-    throw new Error(`Versión de esquema no soportada: ${String(record.schemaVersion)}.`);
-  }
-  if (!record.id || !record.name || !record.config || !record.db) {
-    throw new Error('Faltan campos obligatorios del torneo.');
-  }
-  const db = record.db;
-  if (
-    !Array.isArray(db.participant) ||
-    !Array.isArray(db.stage) ||
-    !Array.isArray(db.group) ||
-    !Array.isArray(db.round) ||
-    !Array.isArray(db.match) ||
-    !Array.isArray(db.match_game)
-  ) {
-    throw new Error('La base de datos del torneo está incompleta.');
-  }
-  return record as TournamentRecord;
+  return validateTournamentRecord(data);
 }
 
 function slug(value: string): string {

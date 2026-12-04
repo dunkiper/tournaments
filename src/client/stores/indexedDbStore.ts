@@ -1,6 +1,7 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import type { TournamentRecord, TournamentSummary } from '../../core/types';
 import { summaryFromRecord } from '../../core/tournament';
+import type { TournamentStore } from './storeTypes';
 
 const DB_NAME = 'tournaments-db';
 const DB_VERSION = 1;
@@ -21,7 +22,9 @@ function getDb(): Promise<IDBPDatabase> {
   return dbPromise;
 }
 
-export const indexedDbStore = {
+export const indexedDbStore: TournamentStore = {
+  mode: 'local',
+
   async list(): Promise<TournamentSummary[]> {
     const db = await getDb();
     const records = (await db.getAll(STORE)) as TournamentRecord[];
@@ -37,9 +40,10 @@ export const indexedDbStore = {
     return record;
   },
 
-  async save(record: TournamentRecord): Promise<void> {
+  async save(record: TournamentRecord): Promise<TournamentRecord> {
     const db = await getDb();
     await db.put(STORE, record);
+    return record;
   },
 
   async remove(id: string): Promise<void> {

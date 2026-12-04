@@ -1,13 +1,19 @@
 # Torneos de tenis de mesa
 
-Aplicación web local para organizar torneos de tenis de mesa entre amigos:
+Aplicación web para organizar torneos de tenis de mesa entre amigos:
 grupos round robin, eliminación simple o doble, fase doble (grupos → eliminatoria),
 cuadro visual y resultados por sets.
 
-Sin cuentas, sin inscripciones públicas y sin servidor: los torneos se guardan en
-el navegador (IndexedDB) y se pueden exportar/importar como JSON.
+Sin cuentas ni inscripciones públicas. Puede funcionar de dos maneras:
+
+- **Modo local**: los torneos se guardan en IndexedDB, en el navegador.
+- **Modo servidor**: Fastify + SQLite guardan el registro completo versionado y
+  sincronizan los dispositivos por SSE. La SPA detecta el servidor
+  automáticamente; si no está disponible, vuelve al modo local.
 
 ## Arranque
+
+### Solo local
 
 ```bash
 npm install
@@ -17,13 +23,33 @@ npm run dev
 Abre `http://localhost:5173`. Para exponerlo en la red local, Vite ya escucha en
 `0.0.0.0`; usa la IP del equipo anfitrión desde el móvil u otro ordenador.
 
-Otros comandos:
+### Desarrollo con servidor
+
+En dos terminales:
 
 ```bash
-npm run build     # build de producción en dist/
-npm run preview   # sirve el build
-npm test          # tests del núcleo (Vitest)
-npm run check     # svelte-check + TypeScript
+npm run dev:server   # API + SQLite en http://localhost:8080
+npm run dev          # SPA con proxy /api en http://localhost:5173
+```
+
+### Docker Compose
+
+```bash
+docker compose up --build -d
+```
+
+Abre `http://localhost:8080` desde cualquier dispositivo de la red local. La base
+de datos queda en `./data/tournaments.sqlite` y sobrevive a reinicios y
+reconstrucciones del contenedor.
+
+### Otros comandos
+
+```bash
+npm run build:all      # SPA en dist/ y servidor en dist-server/
+npm run preview        # sirve el build de la SPA
+npm test               # tests del núcleo y de la API (Vitest)
+npm run check          # svelte-check + TypeScript del cliente
+npm run check:server   # TypeScript del servidor
 ```
 
 ## Funcionalidad
@@ -48,6 +74,7 @@ npm run check     # svelte-check + TypeScript
 - Podio final con oro, plata y bronce; bronce compartido si no hay partido por
   el tercer puesto.
 - Exportación e importación de torneos en JSON.
+- Sincronización multidispositivo con versión por torneo y actualización en vivo.
 
 ## Arquitectura
 
@@ -58,30 +85,64 @@ npm run check     # svelte-check + TypeScript
   `public/vendor/` porque el paquete npm no publica su entrypoint ESM.
 - Los sets no usan `match_game`; se guardan como campo extra `sets` en cada
   partido (`match.sets`) y los sets ganados se pasan como `score` a la librería.
-- Persistencia: IndexedDB mediante `idb`.
+- **Persistencia local**: IndexedDB mediante `idb`.
+- **Persistencia compartida**: Fastify + SQLite (`better-sqlite3`) con el
+  registro completo como blob versionado y SSE para notificar cambios.
 - El núcleo (`src/core/`) es independiente de la UI y está cubierto por tests.
 
 ## Estructura
 
 ```
 src/
-  core/                 lógica del torneo, sets, clasificación y persistencia del modelo
+  core/                 lógica del torneo, sets, clasificación y validación
   client/
-    stores/             IndexedDB y export/import JSON
+    stores/             IndexedDB, API y export/import JSON
     ui/                 pantallas y componentes Svelte
     viewer.ts           acción Svelte que monta brackets-viewer
-tests/                  tests unitarios del núcleo
+  server/
+    index.ts            arranque de Fastify y servicio de la SPA
+    db.ts               SQLite, versiones e instantáneas
+    routes.ts           API REST y endpoints SSE
+    events.ts           reparto de eventos a las conexiones SSE
+tests/                  tests del núcleo y de la API
 scripts/copy-vendor.mjs copia el bundle del visor a public/vendor
+Dockerfile              build de SPA + servidor
+docker-compose.yml      servicio con volumen ./data:/data
 ```
 
-## Siguiente fase (servidor)
+## Sincronización (fase 2)
 
-El plan contempla un modo multidispositivo con Fastify + SQLite:
+El servidor no ejecuta `brackets-manager`: el core sigue en el cliente y envía el
+registro completo al guardar. El servidor actúa como almacén canónico, backup y
+fuente de eventos.
 
-- guardar el registro completo del torneo como blob versionado,
-- sincronización por SSE y `PUT` con `If-Match`,
-- servir la SPA y la API desde el mismo proceso,
-- Docker Compose con volumen `./data:/data`.
+### API
 
-Como solo el organizador edita, este enfoque evita reimplementar toda la lógica
-de `brackets-manager` en el servidor.
+```text
+GET    /api/health
+GET    /api/tournaments
+POST   /api/tournaments
+GET    /api/tournaments/:id
+PUT    /api/tournaments/:id      (If-Match: "version")
+DELETE /api/tournaments/:id
+GET    /api/events               (SSE global)
+GET    /api/tournaments/:id/events (SSE de un torneo)
+```
+
+- Cada torneo tiene una `version` que empieza en 1.
+- `PUT` exige `If-Match` con la versión actual. Si no coincide, devuelve `409` y
+  la versión vigente para que el cliente recargue.
+- Cada actualización guarda una instantánea del estado anterior en SQLite
+  (se conservan las últimas 50 por torneo).
+- `GET /api/events` emite `created`, `updated` y `deleted`; la SPA recarga el
+  torneo abierto y la lista cuando detecta una versión más nueva.
+- La primera vez que un navegador conecta con el servidor, sube los torneos
+  locales que aún no existan allí. Después, el servidor manda.
+
+### Limitaciones actuales
+
+- No hay autenticación: pensado para una red local de confianza.
+- Solo el organizador edita; el servidor no resuelve conflictos de negocio, solo
+  evita sobrescribir versiones antiguas.
+- Para exponerlo fuera de la red local conviene añadir HTTPS y autenticación
+  (fase M7 del plan).
