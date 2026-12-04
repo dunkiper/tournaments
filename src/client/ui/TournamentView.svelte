@@ -6,10 +6,11 @@
   import {
     formatLabel,
     generatePlayoffs,
-    getChampion,
     getEliminationStage,
+    getPodium,
     isGroupStageComplete,
     isMatchPlayable,
+    type PodiumEntry,
   } from '../../core/tournament';
   import { saveMatch, type SaveMatchOptions } from '../../core/match';
   import { downloadJson } from '../stores/fileStore';
@@ -30,7 +31,7 @@
   let tab: Tab = 'bracket';
   let selectedMatch: Match | null = null;
   let groupComplete = false;
-  let champion: string | null = null;
+  let podium: PodiumEntry[] = [];
   let busy = false;
   let derivedKey = '';
 
@@ -60,10 +61,10 @@
         current.config.format === 'groups_then_elimination' && !getEliminationStage(current)
           ? await isGroupStageComplete(current)
           : false;
-      champion = await getChampion(current);
+      podium = await getPodium(current);
     } catch {
       groupComplete = false;
-      champion = null;
+      podium = [];
     }
   }
 
@@ -136,12 +137,41 @@
     </div>
   </div>
 
-  {#if champion}
-    <div class="champion-banner">
-      <span class="trophy">🏆</span>
-      <div>
-        <p class="eyebrow">Campeón</p>
-        <strong>{champion}</strong>
+  {#if podium.length > 0}
+    <div class="podium-banner">
+      <div class="podium-head">
+        <span class="trophy">🏆</span>
+        <div>
+          <p class="eyebrow">Resultado final</p>
+          <h2>Podio del torneo</h2>
+        </div>
+      </div>
+      <div class="podium-grid">
+        {#each podium as place (place.rank)}
+          <div class="podium-place place-{place.rank}">
+            <span class="medal">
+              {place.rank === 1 ? '🥇' : place.rank === 2 ? '🥈' : '🥉'}
+            </span>
+            <div class="podium-info">
+              <span class="place-label">
+                {place.rank === 1
+                  ? place.names.length > 1
+                    ? 'Campeones'
+                    : 'Campeón'
+                  : place.rank === 2
+                    ? place.names.length > 1
+                      ? 'Subcampeones'
+                      : 'Subcampeón'
+                    : place.names.length > 1
+                      ? 'Bronce compartido'
+                      : 'Tercer puesto'}
+              </span>
+              {#each place.names as name}
+                <strong>{name}</strong>
+              {/each}
+            </div>
+          </div>
+        {/each}
       </div>
     </div>
   {/if}

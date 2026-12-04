@@ -264,12 +264,51 @@ export function summaryFromRecord(record: TournamentRecord): TournamentSummary {
   };
 }
 
-export async function getChampion(record: TournamentRecord): Promise<string | null> {
-  const stage = getEliminationStage(record);
-  if (!stage) return null;
-  if (record.status !== 'finished') return null;
-  const standings = await getManager().get.finalStandings(stage.id);
-  return standings.find((item) => item.rank === 1)?.name ?? null;
+export interface PodiumEntry {
+  rank: 1 | 2 | 3;
+  names: string[];
+}
+
+/**
+ * Construye el podio a partir de una clasificación final. Si hay varios
+ * participantes empatados en el mismo puesto (por ejemplo, los dos
+ * semifinalistas sin partido por el tercer puesto), se muestran todos.
+ */
+export function buildPodium(
+  standings: readonly { name: string; rank: number }[],
+): PodiumEntry[] {
+  const namesByRank = new Map<number, string[]>();
+
+  for (const item of standings) {
+    if (item.rank < 1 || item.rank > 3) continue;
+    const names = namesByRank.get(item.rank) ?? [];
+    if (!names.includes(item.name)) names.push(item.name);
+    namesByRank.set(item.rank, names);
+  }
+
+  return ([1, 2, 3] as const)
+    .filter((rank) => namesByRank.has(rank))
+    .map((rank) => ({ rank, names: namesByRank.get(rank)! }));
+}
+
+export async function getPodium(record: TournamentRecord): Promise<PodiumEntry[]> {
+  if (record.status !== 'finished') return [];
+
+  const stage = getEliminationStage(record) ?? getGroupStage(record);
+  if (!stage) return [];
+
+  const manager = getManager();
+
+  if (stage.type === 'round_robin') {
+    const standings = await manager.get.finalStandings(stage.id, {
+      rankingFormula: tableTennisRankingFormula,
+    });
+    // Sin eliminatoria y con varios grupos no hay una clasificación única.
+    if (new Set(standings.map((item) => item.groupId)).size !== 1) return [];
+    return buildPodium(standings);
+  }
+
+  return buildPodium(await manager.get.finalStandings(stage.id));
 }
 
 export function formatLabel(format: TournamentRecord['config']['format']): string {

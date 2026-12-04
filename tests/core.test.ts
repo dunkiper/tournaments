@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from 'brackets-model';
 import { parsePlayers, clampGroupCount, nextPowerOfTwo, shuffle } from '../src/core/players';
-import { isByeMatch, isMatchPlayable } from '../src/core/tournament';
+import { isByeMatch, isMatchPlayable, buildPodium } from '../src/core/tournament';
 import {
   formatSets,
   globalResult,
@@ -102,6 +102,50 @@ describe('isMatchPlayable', () => {
   it('only treats null slots as BYE, not TBD objects', () => {
     expect(isByeMatch(asMatch(null, { id: 2 }))).toBe(true);
     expect(isByeMatch(asMatch({ id: null }, { id: 2 }))).toBe(false);
+  });
+});
+
+describe('buildPodium', () => {
+  it('builds gold, silver and bronze from the final standings', () => {
+    expect(
+      buildPodium([
+        { name: 'Ana', rank: 1 },
+        { name: 'Luis', rank: 2 },
+        { name: 'Marta', rank: 3 },
+        { name: 'Pablo', rank: 4 },
+      ]),
+    ).toEqual([
+      { rank: 1, names: ['Ana'] },
+      { rank: 2, names: ['Luis'] },
+      { rank: 3, names: ['Marta'] },
+    ]);
+  });
+
+  it('shows shared bronze when there is no third-place match', () => {
+    expect(
+      buildPodium([
+        { name: 'Ana', rank: 1 },
+        { name: 'Luis', rank: 2 },
+        { name: 'Marta', rank: 3 },
+        { name: 'Pablo', rank: 3 },
+      ]),
+    ).toEqual([
+      { rank: 1, names: ['Ana'] },
+      { rank: 2, names: ['Luis'] },
+      { rank: 3, names: ['Marta', 'Pablo'] },
+    ]);
+  });
+
+  it('only returns places that exist', () => {
+    expect(
+      buildPodium([
+        { name: 'Ana', rank: 1 },
+        { name: 'Luis', rank: 2 },
+      ]),
+    ).toEqual([
+      { rank: 1, names: ['Ana'] },
+      { rank: 2, names: ['Luis'] },
+    ]);
   });
 });
 
