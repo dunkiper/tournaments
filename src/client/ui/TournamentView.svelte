@@ -2,6 +2,7 @@
   import type { Match } from 'brackets-model';
   import type { MatchWithMetadata } from 'brackets-viewer';
   import { bracketViewer, type ViewerParams } from '../viewer';
+  import { dragScroll } from '../dragScroll';
   import {
     formatLabel,
     generatePlayoffs,
@@ -170,7 +171,7 @@
   </div>
 
   {#if tab === 'bracket'}
-    <div class="bracket-shell card">
+    <div class="bracket-shell card" use:dragScroll>
       <div class="brackets-viewer" use:bracketViewer={viewerParams}></div>
     </div>
   {:else if tab === 'matches'}

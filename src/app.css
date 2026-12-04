@@ -725,6 +725,14 @@ a {
 .bracket-shell {
   padding: 0.6rem;
   overflow-x: auto;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.bracket-shell.dragging {
+  cursor: grabbing;
+  user-select: none;
 }
 
 /* Viewer theme */
