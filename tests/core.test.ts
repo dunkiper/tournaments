@@ -1,8 +1,11 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import type { Match } from 'brackets-model';
+import { BracketsManager } from 'brackets-manager';
+import { InMemoryDatabase } from 'brackets-memory-db';
 import { parsePlayers, clampGroupCount, nextPowerOfTwo, shuffle } from '../src/core/players';
 import {
   buildPodium,
+  buildProjectedPlayoffs,
   getPodium,
   isByeMatch,
   isMatchPlayable,
@@ -210,6 +213,65 @@ describe('getPodium', () => {
 
     const multiGroup = await getPodium(recordWithStage('finished', 'round_robin'));
     expect(multiGroup).toEqual([]);
+  });
+});
+
+describe('buildProjectedPlayoffs', () => {
+  afterEach(() => {
+    delete (globalThis as { window?: unknown }).window;
+  });
+
+  it('builds a provisional bracket without touching the real tournament', async () => {
+    const storage = new InMemoryDatabase();
+    const manager = new BracketsManager(storage);
+
+    await manager.create.stage({
+      tournamentId: 1,
+      name: 'Grupos',
+      type: 'round_robin',
+      seeding: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((name) => ({ name })),
+      settings: {
+        groupCount: 2,
+        roundRobinMode: 'simple',
+        seedOrdering: ['groups.effort_balanced'],
+      },
+    });
+
+    const before = await manager.export();
+    await manager.update.match({
+      id: before.match[0].id,
+      opponent1: { score: 3, result: 'win' },
+      opponent2: { score: 0, result: 'loss' },
+    });
+    const db = await manager.export();
+
+    (globalThis as { window?: unknown }).window = {
+      bracketsManager: manager,
+      inMemoryDatabase: storage,
+    };
+
+    const record = {
+      status: 'groups',
+      config: {
+        format: 'groups_then_elimination',
+        qualifiersPerGroup: 2,
+        elimination: 'single',
+        grandFinal: 'simple',
+        consolationFinal: false,
+      },
+      db,
+    } as unknown as TournamentRecord;
+
+    const projected = await buildProjectedPlayoffs(record);
+
+    expect(projected).not.toBeNull();
+    expect(projected!.stage).toHaveLength(1);
+    expect(projected!.stage[0].type).toBe('single_elimination');
+    expect(projected!.participant).toHaveLength(4);
+
+    const after = await manager.export();
+    expect(after.stage).toHaveLength(before.stage.length);
+    expect(after.match).toHaveLength(db.match.length);
   });
 });
 

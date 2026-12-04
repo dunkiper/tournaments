@@ -1,7 +1,7 @@
 import type { CustomParticipant, Database, Id, Match, Participant, Stage } from 'brackets-model';
 import { newId } from './ids';
 import { clampGroupCount, nextPowerOfTwo } from './players';
-import { exportDb, getManager, loadDb, resetManager } from './manager';
+import { exportDb, getManager, loadDb, resetManager, createIsolatedManager } from './manager';
 import { tableTennisRankingFormula } from './standings';
 import {
   MatchStatus,
@@ -177,6 +177,46 @@ export async function generatePlayoffs(record: TournamentRecord): Promise<Tourna
 
   record.status = 'playoffs';
   return syncRecord(record);
+}
+
+/**
+ * Genera una eliminatoria provisional en una base de datos independiente para
+ * poder mostrar cómo quedarían los cruces antes de que termine la fase de
+ * grupos. No modifica el torneo guardado.
+ */
+export async function buildProjectedPlayoffs(
+  record: TournamentRecord,
+): Promise<Database | null> {
+  if (record.config.format !== 'groups_then_elimination') return null;
+  if (getEliminationStage(record)) return null;
+
+  const groupStage = getGroupStage(record);
+  if (!groupStage) return null;
+
+  const standings = await getManager().get.finalStandings(groupStage.id, {
+    rankingFormula: tableTennisRankingFormula,
+    maxQualifiedParticipantsPerGroup: record.config.qualifiersPerGroup,
+  });
+  const qualified = standings.map((item) => item.name);
+  if (qualified.length < 2) return null;
+
+  const manager = createIsolatedManager();
+
+  await manager.create.stage({
+    tournamentId: TOURNAMENT_ID,
+    name: 'Eliminatoria (proyección)',
+    type: record.config.elimination === 'double' ? 'double_elimination' : 'single_elimination',
+    seeding: qualified.map((name) => ({ name })),
+    settings: {
+      size: nextPowerOfTwo(qualified.length),
+      seedOrdering: ['inner_outer'],
+      balanceByes: true,
+      grandFinal: record.config.grandFinal,
+      consolationFinal: record.config.consolationFinal,
+    },
+  });
+
+  return manager.export();
 }
 
 export function isByeMatch(match: Match): boolean {

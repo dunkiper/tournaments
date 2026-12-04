@@ -794,6 +794,37 @@ a {
   user-select: none;
 }
 
+.projection-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 0.4rem;
+}
+
+.projection-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0 0.2rem;
+}
+
+.projection-head h2 {
+  margin: 0.1rem 0 0.2rem;
+}
+
+.projection-head .muted {
+  max-width: 70ch;
+  font-size: 0.88rem;
+}
+
+.projection-bracket {
+  border-style: dashed;
+  border-color: rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.025);
+}
+
 /* Viewer theme */
 
 .brackets-viewer {

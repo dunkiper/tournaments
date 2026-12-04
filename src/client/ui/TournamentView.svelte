@@ -1,9 +1,10 @@
 <script lang="ts">
-  import type { Match } from 'brackets-model';
+  import type { Database, Match } from 'brackets-model';
   import type { MatchWithMetadata } from 'brackets-viewer';
   import { bracketViewer, type ViewerParams } from '../viewer';
   import { dragScroll } from '../dragScroll';
   import {
+    buildProjectedPlayoffs,
     formatLabel,
     generatePlayoffs,
     getEliminationStage,
@@ -32,6 +33,7 @@
   let selectedMatch: Match | null = null;
   let groupComplete = false;
   let podium: PodiumEntry[] = [];
+  let projectedDb: Database | null = null;
   let busy = false;
   let derivedKey = '';
 
@@ -49,6 +51,17 @@
     },
     onMatchClick: handleMatchClick,
   } satisfies ViewerParams;
+  $: projectedViewerParams = projectedDb
+    ? {
+        data: {
+          stages: projectedDb.stage,
+          matches: projectedDb.match,
+          matchGames: projectedDb.match_game,
+          participants: projectedDb.participant,
+        },
+        onMatchClick: () => {},
+      } satisfies ViewerParams
+    : null;
 
   $: if (record.updatedAt !== derivedKey) {
     derivedKey = record.updatedAt;
@@ -62,9 +75,11 @@
           ? await isGroupStageComplete(current)
           : false;
       podium = await getPodium(current);
+      projectedDb = await buildProjectedPlayoffs(current);
     } catch {
       groupComplete = false;
       podium = [];
+      projectedDb = null;
     }
   }
 
@@ -204,6 +219,25 @@
     <div class="bracket-shell card" use:dragScroll>
       <div class="brackets-viewer" use:bracketViewer={viewerParams}></div>
     </div>
+
+    {#if projectedViewerParams}
+      <div class="projection-block">
+        <div class="projection-head">
+          <div>
+            <p class="eyebrow">Proyección de la eliminatoria</p>
+            <h2>Así quedarían los cruces</h2>
+            <p class="muted">
+              Calculado con la clasificación actual de los grupos. Los emparejamientos pueden
+              cambiar hasta que se disputen todos los partidos del round robin.
+            </p>
+          </div>
+          <span class="badge status-playoffs">Provisional</span>
+        </div>
+        <div class="bracket-shell card projection-bracket" use:dragScroll>
+          <div class="brackets-viewer" use:bracketViewer={projectedViewerParams}></div>
+        </div>
+      </div>
+    {/if}
   {:else if tab === 'matches'}
     <MatchesPanel {record} onEdit={(match) => (selectedMatch = match)} />
   {:else}

@@ -43,6 +43,8 @@ npm run check     # svelte-check + TypeScript
 - Walkover por incomparecencia.
 - Cuadro interactivo con `brackets-viewer`; clic en un partido para editar sets.
 - Clasificación de grupos y generación del cuadro final con los clasificados.
+- Proyección del cuadro de eliminatoria mientras se disputa el round robin,
+  calculada con la clasificación actual de los grupos.
 - Podio final con oro, plata y bronce; bronce compartido si no hay partido por
   el tercer puesto.
 - Exportación e importación de torneos en JSON.
