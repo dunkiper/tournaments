@@ -1,7 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi, afterEach } from 'vitest';
 import type { Match } from 'brackets-model';
 import { parsePlayers, clampGroupCount, nextPowerOfTwo, shuffle } from '../src/core/players';
-import { isByeMatch, isMatchPlayable, buildPodium } from '../src/core/tournament';
+import {
+  buildPodium,
+  getPodium,
+  isByeMatch,
+  isMatchPlayable,
+} from '../src/core/tournament';
+import type { TournamentRecord } from '../src/core/types';
 import {
   formatSets,
   globalResult,
@@ -146,6 +152,64 @@ describe('buildPodium', () => {
       { rank: 1, names: ['Ana'] },
       { rank: 2, names: ['Luis'] },
     ]);
+  });
+});
+
+describe('getPodium', () => {
+  afterEach(() => {
+    delete (globalThis as { window?: unknown }).window;
+  });
+
+  function recordWithStage(status: TournamentRecord['status'], type: string): TournamentRecord {
+    return {
+      status,
+      db: {
+        stage: [{ id: 7, type }],
+      },
+    } as unknown as TournamentRecord;
+  }
+
+  it('does nothing while the tournament is not finished', async () => {
+    expect(await getPodium(recordWithStage('playoffs', 'single_elimination'))).toEqual([]);
+  });
+
+  it('uses the elimination standings', async () => {
+    const finalStandings = vi.fn().mockResolvedValue([
+      { name: 'Ana', rank: 1 },
+      { name: 'Luis', rank: 2 },
+      { name: 'Marta', rank: 3 },
+    ]);
+    (globalThis as { window?: unknown }).window = {
+      bracketsManager: { get: { finalStandings } },
+    };
+
+    const podium = await getPodium(recordWithStage('finished', 'double_elimination'));
+
+    expect(finalStandings).toHaveBeenCalledWith(7);
+    expect(podium.map((place) => place.names)).toEqual([['Ana'], ['Luis'], ['Marta']]);
+  });
+
+  it('uses round-robin standings only when there is a single group', async () => {
+    const finalStandings = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { name: 'Ana', rank: 1, groupId: 1 },
+        { name: 'Luis', rank: 2, groupId: 1 },
+        { name: 'Marta', rank: 3, groupId: 1 },
+      ])
+      .mockResolvedValueOnce([
+        { name: 'Ana', rank: 1, groupId: 1 },
+        { name: 'Luis', rank: 1, groupId: 2 },
+      ]);
+    (globalThis as { window?: unknown }).window = {
+      bracketsManager: { get: { finalStandings } },
+    };
+
+    const singleGroup = await getPodium(recordWithStage('finished', 'round_robin'));
+    expect(singleGroup.map((place) => place.names)).toEqual([['Ana'], ['Luis'], ['Marta']]);
+
+    const multiGroup = await getPodium(recordWithStage('finished', 'round_robin'));
+    expect(multiGroup).toEqual([]);
   });
 });
 
