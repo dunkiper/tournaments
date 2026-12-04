@@ -59,8 +59,9 @@ async function loginAsAdmin(app: Awaited<ReturnType<typeof buildServer>>) {
 /**
  * Añade la cookie de sesión a las cabeceras de una petición.
  */
-function withSession(headers: Record<string, string>, cookie: string | string[]) {
+function withSession(headers: Record<string, string>, cookie?: string | string[]) {
   const cookieValue = Array.isArray(cookie) ? cookie[0] : cookie;
+  if (!cookieValue) return headers;
   return {
     ...headers,
     cookie: cookieValue.split(';')[0], // solo el nombre=valor, sin atributos
