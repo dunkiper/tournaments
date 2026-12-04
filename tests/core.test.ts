@@ -84,6 +84,11 @@ describe('isMatchPlayable', () => {
     expect(isMatchPlayable(asMatch({ id: 1 }, { id: 2 }))).toBe(true);
   });
 
+  it('treats participant id 0 as a valid player', () => {
+    expect(isMatchPlayable(asMatch({ id: 0 }, { id: 2 }))).toBe(true);
+    expect(isMatchPlayable(asMatch({ id: 0 }, { id: 0 }))).toBe(true);
+  });
+
   it('is not playable with TBD slots', () => {
     expect(isMatchPlayable(asMatch({ id: null }, { id: null }))).toBe(false);
     expect(isMatchPlayable(asMatch({ id: 1 }, { id: null }))).toBe(false);

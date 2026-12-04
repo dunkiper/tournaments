@@ -8,6 +8,7 @@
     getChampion,
     getEliminationStage,
     isGroupStageComplete,
+    isMatchPlayable,
   } from '../../core/tournament';
   import { saveMatch, type SaveMatchOptions } from '../../core/match';
   import { downloadJson } from '../stores/fileStore';
@@ -66,7 +67,7 @@
   }
 
   function handleMatchClick(match: MatchWithMetadata) {
-    if (!match.opponent1?.id || !match.opponent2?.id) return;
+    if (!isMatchPlayable(match)) return;
     const stored = record.db.match.find((item) => item.id === match.id);
     if (stored) selectedMatch = stored;
   }
