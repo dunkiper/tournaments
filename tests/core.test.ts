@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+import { parsePlayers, clampGroupCount, shuffle } from '../src/core/players';
+import {
+  formatSets,
+  globalResult,
+  setsWon,
+  validateSet,
+} from '../src/core/tennis';
+import { DEFAULT_CONFIG } from '../src/core/types';
+
+describe('parsePlayers', () => {
+  it('ignores empty lines and comments', () => {
+    const players = parsePlayers('\n# comentario\nJuan\n\nMaría\n');
+    expect(players.map((player) => player.name)).toEqual(['Juan', 'María']);
+  });
+
+  it('deduplicates names case-insensitively', () => {
+    const players = parsePlayers('Juan\njuan\nJUAN');
+    expect(players).toHaveLength(1);
+  });
+
+  it('parses teams with members', () => {
+    const players = parsePlayers('Equipo A; Juan; María', 'team');
+    expect(players[0]).toEqual({
+      name: 'Equipo A',
+      kind: 'team',
+      members: ['Juan', 'María'],
+    });
+  });
+
+  it('trims spaces around names', () => {
+    const players = parsePlayers('  Juan Pérez  ');
+    expect(players[0].name).toBe('Juan Pérez');
+  });
+});
+
+describe('clampGroupCount', () => {
+  it('never exceeds half the players', () => {
+    expect(clampGroupCount(8, 6)).toBe(3);
+  });
+
+  it('keeps at least one group', () => {
+    expect(clampGroupCount(0, 1)).toBe(1);
+  });
+});
+
+describe('shuffle', () => {
+  it('keeps the same elements', () => {
+    const input = [1, 2, 3, 4, 5];
+    const output = shuffle(input);
+    expect(output).toHaveLength(input.length);
+    expect([...output].sort()).toEqual([...input].sort());
+    expect(input).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+describe('validateSet', () => {
+  const scoring = DEFAULT_CONFIG.scoring;
+
+  it('accepts a normal 11-7 set', () => {
+    expect(validateSet({ a: 11, b: 7 }, scoring).valid).toBe(true);
+  });
+
+  it('accepts a deuce set 13-11', () => {
+    expect(validateSet({ a: 13, b: 11 }, scoring).valid).toBe(true);
+  });
+
+  it('rejects a set below the target', () => {
+    expect(validateSet({ a: 9, b: 7 }, scoring).valid).toBe(false);
+  });
+
+  it('rejects a win without the required difference', () => {
+    expect(validateSet({ a: 11, b: 10 }, scoring).valid).toBe(false);
+  });
+
+  it('rejects a draw', () => {
+    expect(validateSet({ a: 11, b: 11 }, scoring).valid).toBe(false);
+  });
+
+  it('rejects an empty set', () => {
+    expect(validateSet({ a: 0, b: 0 }, scoring).valid).toBe(false);
+  });
+});
+
+describe('setsWon', () => {
+  it('counts set wins', () => {
+    expect(
+      setsWon([
+        { a: 11, b: 5 },
+        { a: 9, b: 11 },
+        { a: 11, b: 13 },
+        { a: 11, b: 2 },
+      ]),
+    ).toEqual({ a: 2, b: 2 });
+  });
+});
+
+describe('globalResult', () => {
+  const sets = [
+    { a: 11, b: 5 },
+    { a: 11, b: 8 },
+    { a: 11, b: 9 },
+  ];
+
+  it('marks the winner when finished', () => {
+    const result = globalResult(sets, true, false);
+    expect(result).toMatchObject({ a: 3, b: 0, winner: 'a', draw: false, valid: true });
+  });
+
+  it('allows draws only when permitted', () => {
+    const draw = [
+      { a: 11, b: 5 },
+      { a: 5, b: 11 },
+    ];
+    expect(globalResult(draw, true, true).valid).toBe(true);
+    expect(globalResult(draw, true, false).valid).toBe(false);
+  });
+
+  it('is not final while the match is unfinished', () => {
+    const result = globalResult(sets, false, false);
+    expect(result.winner).toBeNull();
+    expect(result.valid).toBe(true);
+  });
+});
+
+describe('formatSets', () => {
+  it('joins non-empty sets', () => {
+    expect(
+      formatSets([
+        { a: 11, b: 5 },
+        { a: 0, b: 0 },
+        { a: 9, b: 11 },
+      ]),
+    ).toBe('11-5, 9-11');
+  });
+});

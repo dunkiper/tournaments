@@ -1,0 +1,269 @@
+import type { CustomParticipant, Database, Id, Match, Participant, Stage } from 'brackets-model';
+import { newId } from './ids';
+import { clampGroupCount } from './players';
+import { exportDb, getManager, loadDb, resetManager } from './manager';
+import { tableTennisRankingFormula } from './standings';
+import {
+  MatchStatus,
+  SCHEMA_VERSION,
+  TOURNAMENT_ID,
+  type MatchExtra,
+  type NewTournamentInput,
+  type PlayerInput,
+  type TournamentRecord,
+  type TournamentSummary,
+} from './types';
+
+export function createEmptyDb(): Database {
+  return {
+    participant: [],
+    stage: [],
+    group: [],
+    round: [],
+    match: [],
+    match_game: [],
+  };
+}
+
+function toSeeding(player: PlayerInput): CustomParticipant {
+  return {
+    name: player.name,
+    kind: player.kind,
+    ...(player.members && player.members.length > 0 ? { members: player.members } : {}),
+  };
+}
+
+export function createTournamentRecord(input: NewTournamentInput): TournamentRecord {
+  const now = new Date().toISOString();
+  const config = input.config;
+  const status =
+    config.format === 'groups_then_elimination' || config.format === 'round_robin'
+      ? 'groups'
+      : 'playoffs';
+
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    id: newId(),
+    name: input.name.trim() || 'Torneo sin nombre',
+    participantType: config.participantType,
+    status,
+    createdAt: now,
+    updatedAt: now,
+    config,
+    db: createEmptyDb(),
+  };
+}
+
+export async function initializeStages(
+  record: TournamentRecord,
+  players: PlayerInput[],
+): Promise<TournamentRecord> {
+  resetManager();
+  const manager = getManager();
+  const seeding = players.map(toSeeding);
+  const config = record.config;
+
+  if (config.format === 'round_robin' || config.format === 'groups_then_elimination') {
+    await manager.create.stage({
+      tournamentId: TOURNAMENT_ID,
+      name: 'Fase de grupos',
+      type: 'round_robin',
+      seeding,
+      settings: {
+        groupCount: clampGroupCount(config.groupCount, players.length),
+        roundRobinMode: config.roundRobinMode,
+        seedOrdering: ['groups.effort_balanced'],
+      },
+    });
+  }
+
+  if (config.format === 'single_elimination' || config.format === 'double_elimination') {
+    await manager.create.stage({
+      tournamentId: TOURNAMENT_ID,
+      name: 'Eliminatoria',
+      type: config.format === 'double_elimination' ? 'double_elimination' : 'single_elimination',
+      seeding,
+      settings: {
+        seedOrdering: ['inner_outer'],
+        balanceByes: true,
+        grandFinal: config.grandFinal,
+        consolationFinal: config.consolationFinal,
+      },
+    });
+  }
+
+  return {
+    ...record,
+    db: await exportDb(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export async function createTournament(input: NewTournamentInput): Promise<TournamentRecord> {
+  const record = createTournamentRecord(input);
+  return initializeStages(record, input.players);
+}
+
+export async function loadTournament(record: TournamentRecord): Promise<void> {
+  await loadDb(record.db);
+}
+
+export async function syncRecord(record: TournamentRecord): Promise<TournamentRecord> {
+  const updated: TournamentRecord = {
+    ...record,
+    db: await exportDb(),
+    updatedAt: new Date().toISOString(),
+  };
+  refreshStatus(updated);
+  return updated;
+}
+
+export function getStage(record: TournamentRecord, type: Stage['type']): Stage | undefined {
+  return record.db.stage.find((stage) => stage.type === type);
+}
+
+export function getGroupStage(record: TournamentRecord): Stage | undefined {
+  return getStage(record, 'round_robin');
+}
+
+export function getEliminationStage(record: TournamentRecord): Stage | undefined {
+  return record.db.stage.find((stage) => stage.type !== 'round_robin');
+}
+
+export async function isGroupStageComplete(record: TournamentRecord): Promise<boolean> {
+  const stage = getGroupStage(record);
+  if (!stage) return false;
+  const current = await getManager().get.currentRound(stage.id);
+  return current === null;
+}
+
+export async function generatePlayoffs(record: TournamentRecord): Promise<TournamentRecord> {
+  const groupStage = getGroupStage(record);
+  if (!groupStage) {
+    throw new Error('Este torneo no tiene fase de grupos.');
+  }
+  if (getEliminationStage(record)) {
+    throw new Error('La eliminatoria ya está creada.');
+  }
+
+  const manager = getManager();
+  const standings = await manager.get.finalStandings(groupStage.id, {
+    rankingFormula: tableTennisRankingFormula,
+    maxQualifiedParticipantsPerGroup: record.config.qualifiersPerGroup,
+  });
+
+  const qualified: Id[] = standings
+    .map((item) => item.id)
+    .filter((id): id is Id => id !== null && id !== undefined);
+
+  if (qualified.length < 2) {
+    throw new Error('No hay suficientes clasificados para crear la eliminatoria.');
+  }
+
+  await manager.create.stage({
+    tournamentId: TOURNAMENT_ID,
+    name: 'Eliminatoria',
+    type: record.config.elimination === 'double' ? 'double_elimination' : 'single_elimination',
+    seedingIds: qualified,
+    settings: {
+      seedOrdering: ['inner_outer'],
+      balanceByes: true,
+      grandFinal: record.config.grandFinal,
+      consolationFinal: record.config.consolationFinal,
+    },
+  });
+
+  record.status = 'playoffs';
+  return syncRecord(record);
+}
+
+export function isByeMatch(match: Match): boolean {
+  return match.opponent1 === null || match.opponent2 === null;
+}
+
+export function isMatchDone(match: Match): boolean {
+  return (
+    match.status === MatchStatus.Completed ||
+    match.status === MatchStatus.Archived ||
+    isByeMatch(match)
+  );
+}
+
+export function refreshStatus(record: TournamentRecord): void {
+  const elimination = getEliminationStage(record);
+  if (elimination) {
+    const matches = record.db.match.filter((match) => match.stage_id === elimination.id);
+    const finished = matches.length > 0 && matches.every(isMatchDone);
+    record.status = finished ? 'finished' : 'playoffs';
+    return;
+  }
+
+  const group = getGroupStage(record);
+  if (group) {
+    const matches = record.db.match.filter((match) => match.stage_id === group.id);
+    const finished = matches.length > 0 && matches.every(isMatchDone);
+    record.status = finished ? 'finished' : 'groups';
+  }
+}
+
+export function participantName(record: TournamentRecord, id: Id | null | undefined): string {
+  if (id === null || id === undefined) return '—';
+  const participant = record.db.participant.find((item) => item.id === id);
+  return participant?.name ?? '—';
+}
+
+export function participantById(
+  record: TournamentRecord,
+  id: Id | null | undefined,
+): Participant | undefined {
+  if (id === null || id === undefined) return undefined;
+  return record.db.participant.find((item) => item.id === id);
+}
+
+export function matchSets(match: Match): MatchExtra['sets'] {
+  const extra = match as Match & Partial<MatchExtra>;
+  return Array.isArray(extra.sets) ? extra.sets : [];
+}
+
+export function matchNote(match: Match): string {
+  const extra = match as Match & Partial<MatchExtra>;
+  return typeof extra.note === 'string' ? extra.note : '';
+}
+
+export function matchWalkover(match: Match): 'a' | 'b' | undefined {
+  const extra = match as Match & Partial<MatchExtra>;
+  return extra.walkover;
+}
+
+export function summaryFromRecord(record: TournamentRecord): TournamentSummary {
+  return {
+    id: record.id,
+    name: record.name,
+    status: record.status,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    participantCount: record.db.participant.length,
+    format: record.config.format,
+  };
+}
+
+export async function getChampion(record: TournamentRecord): Promise<string | null> {
+  const stage = getEliminationStage(record);
+  if (!stage) return null;
+  if (record.status !== 'finished') return null;
+  const standings = await getManager().get.finalStandings(stage.id);
+  return standings.find((item) => item.rank === 1)?.name ?? null;
+}
+
+export function formatLabel(format: TournamentRecord['config']['format']): string {
+  switch (format) {
+    case 'round_robin':
+      return 'Round robin';
+    case 'single_elimination':
+      return 'Eliminación simple';
+    case 'double_elimination':
+      return 'Eliminación doble';
+    case 'groups_then_elimination':
+      return 'Grupos + eliminación';
+  }
+}

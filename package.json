@@ -1,0 +1,30 @@
+{
+  "name": "tournaments",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Torneos de tenis de mesa para amigos: grupos, round robin, eliminación y sets libres.",
+  "scripts": {
+    "dev": "npm run vendor && vite",
+    "build": "npm run vendor && vite build",
+    "preview": "vite preview",
+    "vendor": "node scripts/copy-vendor.mjs",
+    "test": "vitest run",
+    "check": "svelte-check --tsconfig ./tsconfig.json"
+  },
+  "dependencies": {
+    "idb": "^8.0.4"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^6.2.4",
+    "brackets-manager": "^1.11.1",
+    "brackets-memory-db": "^1.0.6",
+    "brackets-model": "^1.7.0",
+    "brackets-viewer": "^1.9.1",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "vitest": "^3.2.7"
+  }
+}
