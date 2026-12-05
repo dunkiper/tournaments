@@ -66,6 +66,8 @@
   $: totalQualified = needsGroups ? groupCount * qualifiersPerGroup : playerCount;
   $: bracketSize = needsElimination ? nextPowerOfTwo(totalQualified) : 0;
   $: byeCount = needsElimination ? bracketSize - totalQualified : 0;
+  // El partido por el tercer puesto necesita dos semifinales (cuadro >= 4).
+  $: consolationAllowed = !needsElimination || bracketSize >= 4;
   $: canCreate =
     name.trim().length > 0 &&
     playerCount >= 2 &&
@@ -141,7 +143,7 @@
             ? 'single'
             : elimination,
       grandFinal,
-      consolationFinal,
+      consolationFinal: consolationAllowed && consolationFinal,
       scoring: {
         pointsToWin,
         winBy,
@@ -332,9 +334,18 @@
             </label>
           {:else}
             <label class="checkbox-field">
-              <input type="checkbox" bind:checked={consolationFinal} />
+              <input
+                type="checkbox"
+                bind:checked={consolationFinal}
+                disabled={!consolationAllowed}
+              />
               <span>Tercer puesto</span>
             </label>
+            {#if needsElimination && !consolationAllowed}
+              <small class="muted">
+                El tercer puesto necesita un cuadro de 4 o más participantes.
+              </small>
+            {/if}
           {/if}
         </div>
       {/if}

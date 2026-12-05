@@ -12,6 +12,7 @@ import {
 import {
   buildPodium,
   buildProjectedPlayoffs,
+  createTournament,
   createTournamentRecord,
   getPodium,
   initializeStages,
@@ -409,6 +410,62 @@ describe('formatSets', () => {
         { a: 9, b: 11 },
       ]),
     ).toBe('11-5, 9-11');
+  });
+});
+
+describe('consolation final', () => {
+  afterEach(() => {
+    delete (globalThis as { window?: unknown }).window;
+  });
+
+  function setupWindow() {
+    const storage = new InMemoryDatabase();
+    const manager = new BracketsManager(storage);
+    (globalThis as { window?: unknown }).window = {
+      bracketsManager: manager,
+      inMemoryDatabase: storage,
+    };
+    return manager;
+  }
+
+  it('ignora el tercer puesto con cuadro de 2 en vez de fallar', async () => {
+    // brackets-manager lanza "reading '0'" al crear el 3er puesto con 2
+    // participantes; el core debe desactivarlo solo.
+    setupWindow();
+    const players = parsePlayers('Ana\nLuis');
+    const record = await createTournament({
+      name: 'Final directa',
+      players,
+      config: { ...DEFAULT_CONFIG, format: 'single_elimination', consolationFinal: true },
+    });
+    expect(record.db.participant).toHaveLength(2);
+    const stage = record.db.stage.find((item) => item.type === 'single_elimination');
+    const matches = record.db.match.filter((match) => match.stage_id === stage?.id);
+    expect(matches).toHaveLength(1); // solo la final, sin partido de tercer puesto
+  });
+
+  it('crea el tercer puesto cuando el cuadro tiene 4 o más', async () => {
+    setupWindow();
+    const players = parsePlayers('Ana\nLuis\nMarta\nPablo');
+    const record = await createTournament({
+      name: 'Cuatro',
+      players,
+      config: { ...DEFAULT_CONFIG, format: 'single_elimination', consolationFinal: true },
+    });
+    const stage = record.db.stage.find((item) => item.type === 'single_elimination');
+    const matches = record.db.match.filter((match) => match.stage_id === stage?.id);
+    expect(matches).toHaveLength(4); // 2 semis + final + tercer puesto
+  });
+
+  it('también lo ignora en eliminación doble con cuadro de 2', async () => {
+    setupWindow();
+    const players = parsePlayers('Ana\nLuis');
+    const record = await createTournament({
+      name: 'Doble con 2',
+      players,
+      config: { ...DEFAULT_CONFIG, format: 'double_elimination', consolationFinal: true },
+    });
+    expect(record.db.participant).toHaveLength(2);
   });
 });
 
