@@ -31,6 +31,8 @@ export interface TournamentConfig {
   scoring: ScoringConfig;
   crossing: CrossingMode;
   participantType: ParticipantType;
+  /** Tamaño del equipo cuando participantType es 'team'. Por defecto 2 (dobles). */
+  teamSize?: number;
 }
 
 export interface SetScore {
@@ -73,6 +75,7 @@ export interface TournamentSummary {
   updatedAt: string;
   participantCount: number;
   format: TournamentFormat;
+  participantType?: ParticipantType;
   version?: number;
 }
 
@@ -116,4 +119,5 @@ export const DEFAULT_CONFIG: TournamentConfig = {
   },
   crossing: 'seeded',
   participantType: 'individual',
+  teamSize: 2,
 };

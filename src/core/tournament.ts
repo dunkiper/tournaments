@@ -78,17 +78,22 @@ export async function initializeStages(
   }
 
   if (config.format === 'single_elimination' || config.format === 'double_elimination') {
+    // El partido por el tercer puesto necesita dos perdedores de semifinal:
+    // solo tiene sentido con cuadro de 4 o más. Con 2 participantes
+    // brackets-manager falla al crearlo, así que lo desactivamos.
+    const elimSize = nextPowerOfTwo(players.length);
+    const withConsolation = elimSize >= 4 && config.consolationFinal;
     await manager.create.stage({
       tournamentId: TOURNAMENT_ID,
       name: 'Eliminatoria',
       type: config.format === 'double_elimination' ? 'double_elimination' : 'single_elimination',
       seeding,
       settings: {
-        size: nextPowerOfTwo(players.length),
+        size: elimSize,
         seedOrdering: ['inner_outer'],
         balanceByes: true,
         grandFinal: config.grandFinal,
-        consolationFinal: config.consolationFinal,
+        consolationFinal: withConsolation,
       },
     });
   }
@@ -161,17 +166,19 @@ export async function generatePlayoffs(record: TournamentRecord): Promise<Tourna
     throw new Error('No hay suficientes clasificados para crear la eliminatoria.');
   }
 
+  const elimSize = nextPowerOfTwo(qualified.length);
   await manager.create.stage({
     tournamentId: TOURNAMENT_ID,
     name: 'Eliminatoria',
     type: record.config.elimination === 'double' ? 'double_elimination' : 'single_elimination',
     seedingIds: qualified,
     settings: {
-      size: nextPowerOfTwo(qualified.length),
+      size: elimSize,
       seedOrdering: ['inner_outer'],
       balanceByes: true,
       grandFinal: record.config.grandFinal,
-      consolationFinal: record.config.consolationFinal,
+      // El tercer puesto solo cabe con cuadro de 4 o más (dos semifinales).
+      consolationFinal: elimSize >= 4 && record.config.consolationFinal,
     },
   });
 
@@ -277,6 +284,20 @@ export function participantById(
   return record.db.participant.find((item) => item.id === id);
 }
 
+/**
+ * Devuelve los miembros de un participante tipo equipo (campo extra `members`).
+ * Vacío para individuales.
+ */
+export function participantMembers(
+  record: TournamentRecord,
+  id: Id | null | undefined,
+): string[] {
+  const participant = participantById(record, id) as
+    | (Participant & { members?: string[] })
+    | undefined;
+  return Array.isArray(participant?.members) ? participant.members : [];
+}
+
 export function matchSets(match: Match): MatchExtra['sets'] {
   const extra = match as Match & Partial<MatchExtra>;
   return Array.isArray(extra.sets) ? extra.sets : [];
@@ -301,6 +322,7 @@ export function summaryFromRecord(record: TournamentRecord): TournamentSummary {
     updatedAt: record.updatedAt,
     participantCount: record.db.participant.length,
     format: record.config.format,
+    participantType: record.config.participantType,
     version: record.version,
   };
 }

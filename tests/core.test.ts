@@ -1,14 +1,24 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import type { Match } from 'brackets-model';
+import type { Match, Participant } from 'brackets-model';
 import { BracketsManager } from 'brackets-manager';
 import { InMemoryDatabase } from 'brackets-memory-db';
-import { parsePlayers, clampGroupCount, nextPowerOfTwo, shuffle } from '../src/core/players';
+import {
+  parsePlayers,
+  clampGroupCount,
+  nextPowerOfTwo,
+  shuffle,
+  validateTeamPlayers,
+} from '../src/core/players';
 import {
   buildPodium,
   buildProjectedPlayoffs,
+  createTournament,
+  createTournamentRecord,
   getPodium,
+  initializeStages,
   isByeMatch,
   isMatchPlayable,
+  participantMembers,
 } from '../src/core/tournament';
 import type { TournamentRecord } from '../src/core/types';
 import {
@@ -39,9 +49,56 @@ describe('parsePlayers', () => {
     });
   });
 
+  it('generates the team name from members when omitted (dobles)', () => {
+    const players = parsePlayers('Ana Torres; Luis García', 'team');
+    expect(players[0]).toEqual({
+      name: 'Ana Torres / Luis García',
+      kind: 'team',
+      members: ['Ana Torres', 'Luis García'],
+    });
+  });
+
+  it('supports pipe as separator and custom team sizes', () => {
+    const players = parsePlayers('Trío X | Ana | Luis | Pedro', 'team', 3);
+    expect(players[0]).toEqual({
+      name: 'Trío X',
+      kind: 'team',
+      members: ['Ana', 'Luis', 'Pedro'],
+    });
+    const noName = parsePlayers('Ana | Luis | Pedro', 'team', 3);
+    expect(noName[0].name).toBe('Ana / Luis / Pedro');
+  });
+
+  it('deduplicates teams by generated name case-insensitively', () => {
+    const players = parsePlayers('Ana; Luis\nana; luis', 'team');
+    expect(players).toHaveLength(1);
+  });
+
   it('trims spaces around names', () => {
     const players = parsePlayers('  Juan Pérez  ');
     expect(players[0].name).toBe('Juan Pérez');
+  });
+});
+
+describe('validateTeamPlayers', () => {
+  it('accepts teams with exactly teamSize members', () => {
+    const players = parsePlayers('Ana; Luis\nPareja B; María; Pedro', 'team');
+    expect(validateTeamPlayers(players, 2)).toEqual([]);
+  });
+
+  it('reports teams with the wrong number of members', () => {
+    // Con teamSize=2, una línea de 2 partes son miembros sin nombre; para
+    // provocar el error hace falta 1 parte o 4+ (ni teamSize ni teamSize+1).
+    const players = parsePlayers('Ana; Luis\nEquipo suelto\nCuatro; A; B; C', 'team');
+    const errors = validateTeamPlayers(players, 2);
+    expect(errors).toHaveLength(2);
+    expect(errors[0]).toContain('Equipo suelto');
+    expect(errors[1]).toContain('Cuatro; A; B; C');
+    expect(errors[0]).toContain('2');
+  });
+
+  it('ignores individual players', () => {
+    expect(validateTeamPlayers([{ name: 'Juan', kind: 'individual' }], 2)).toEqual([]);
   });
 });
 
@@ -353,5 +410,119 @@ describe('formatSets', () => {
         { a: 9, b: 11 },
       ]),
     ).toBe('11-5, 9-11');
+  });
+});
+
+describe('consolation final', () => {
+  afterEach(() => {
+    delete (globalThis as { window?: unknown }).window;
+  });
+
+  function setupWindow() {
+    const storage = new InMemoryDatabase();
+    const manager = new BracketsManager(storage);
+    (globalThis as { window?: unknown }).window = {
+      bracketsManager: manager,
+      inMemoryDatabase: storage,
+    };
+    return manager;
+  }
+
+  it('ignora el tercer puesto con cuadro de 2 en vez de fallar', async () => {
+    // brackets-manager lanza "reading '0'" al crear el 3er puesto con 2
+    // participantes; el core debe desactivarlo solo.
+    setupWindow();
+    const players = parsePlayers('Ana\nLuis');
+    const record = await createTournament({
+      name: 'Final directa',
+      players,
+      config: { ...DEFAULT_CONFIG, format: 'single_elimination', consolationFinal: true },
+    });
+    expect(record.db.participant).toHaveLength(2);
+    const stage = record.db.stage.find((item) => item.type === 'single_elimination');
+    const matches = record.db.match.filter((match) => match.stage_id === stage?.id);
+    expect(matches).toHaveLength(1); // solo la final, sin partido de tercer puesto
+  });
+
+  it('crea el tercer puesto cuando el cuadro tiene 4 o más', async () => {
+    setupWindow();
+    const players = parsePlayers('Ana\nLuis\nMarta\nPablo');
+    const record = await createTournament({
+      name: 'Cuatro',
+      players,
+      config: { ...DEFAULT_CONFIG, format: 'single_elimination', consolationFinal: true },
+    });
+    const stage = record.db.stage.find((item) => item.type === 'single_elimination');
+    const matches = record.db.match.filter((match) => match.stage_id === stage?.id);
+    expect(matches).toHaveLength(4); // 2 semis + final + tercer puesto
+  });
+
+  it('también lo ignora en eliminación doble con cuadro de 2', async () => {
+    setupWindow();
+    const players = parsePlayers('Ana\nLuis');
+    const record = await createTournament({
+      name: 'Doble con 2',
+      players,
+      config: { ...DEFAULT_CONFIG, format: 'double_elimination', consolationFinal: true },
+    });
+    expect(record.db.participant).toHaveLength(2);
+  });
+});
+
+describe('team tournaments', () => {
+  afterEach(() => {
+    delete (globalThis as { window?: unknown }).window;
+  });
+
+  it('creates a doubles tournament with generated team names and members', async () => {
+    const storage = new InMemoryDatabase();
+    const manager = new BracketsManager(storage);
+    (globalThis as { window?: unknown }).window = {
+      bracketsManager: manager,
+      inMemoryDatabase: storage,
+    };
+
+    const players = parsePlayers(
+      [
+        'Ana Torres; Luis García',
+        'Pareja X; María López; Pablo Sánchez',
+        'Carlos Ruiz; Diego Martín',
+        'Lucía Gómez; Elena Vidal',
+      ].join('\n'),
+      'team',
+      2,
+    );
+    expect(validateTeamPlayers(players, 2)).toEqual([]);
+
+    const record = createTournamentRecord({
+      name: 'Dobles amistoso',
+      players,
+      config: { ...DEFAULT_CONFIG, format: 'single_elimination', participantType: 'team', teamSize: 2 },
+    });
+    const initialized = await initializeStages(record, players);
+
+    expect(initialized.db.participant).toHaveLength(4);
+    const byName = new Map(initialized.db.participant.map((p) => [p.name, p]));
+    // Sin nombre explícito, el nombre es "miembro1 / miembro2".
+    expect(byName.has('Ana Torres / Luis García')).toBe(true);
+    expect(byName.has('Pareja X')).toBe(true);
+
+    const anaLuis = byName.get('Ana Torres / Luis García') as Participant & {
+      members?: string[];
+      kind?: string;
+    };
+    expect(anaLuis.kind).toBe('team');
+    expect(anaLuis.members).toEqual(['Ana Torres', 'Luis García']);
+    expect(participantMembers(initialized, anaLuis.id)).toEqual(['Ana Torres', 'Luis García']);
+
+    // El cuadro muestra los partidos con los nombres de equipo.
+    const playable = initialized.db.match.filter(isMatchPlayable);
+    expect(playable.length).toBeGreaterThan(0);
+    for (const match of playable) {
+      const id = match.opponent1?.id;
+      if (id !== null && id !== undefined) {
+        expect(typeof participantMembers(initialized, id)).toBe('object');
+      }
+    }
   });
 });

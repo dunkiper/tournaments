@@ -8,6 +8,7 @@
     matchNote,
     matchSets,
     matchWalkover,
+    participantMembers,
     participantName,
   } from '../../core/tournament';
   import { formatSets } from '../../core/tennis';
@@ -50,6 +51,13 @@
       participantName(record, match.opponent2?.id),
     ];
   }
+
+  function membersOf(match: Match, side: 1 | 2): string[] {
+    const id = side === 1 ? match.opponent1?.id : match.opponent2?.id;
+    return participantMembers(record, id);
+  }
+
+  $: isTeam = record.config.participantType === 'team';
 </script>
 
 <section class="panel">
@@ -76,6 +84,8 @@
     <div class="match-list">
       {#each matches as match (match.id)}
         {@const [nameA, nameB] = names(match)}
+        {@const membersA = membersOf(match, 1)}
+        {@const membersB = membersOf(match, 2)}
         {@const walkover = matchWalkover(match)}
         <button
           class="match-row card"
@@ -89,9 +99,19 @@
           </div>
           <div class="match-main">
             <div class="players">
-              <span class:winner={match.opponent1?.result === 'win'}>{nameA}</span>
+              <span class:winner={match.opponent1?.result === 'win'}>
+                {nameA}
+                {#if isTeam && membersA.length > 0}
+                  <small class="members">{membersA.join(' + ')}</small>
+                {/if}
+              </span>
               <span class="vs">vs</span>
-              <span class:winner={match.opponent2?.result === 'win'}>{nameB}</span>
+              <span class:winner={match.opponent2?.result === 'win'}>
+                {nameB}
+                {#if isTeam && membersB.length > 0}
+                  <small class="members">{membersB.join(' + ')}</small>
+                {/if}
+              </span>
             </div>
             <div class="score-block">
               <strong>{score(match)}</strong>

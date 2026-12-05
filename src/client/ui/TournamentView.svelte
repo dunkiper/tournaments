@@ -39,6 +39,7 @@
 
   $: formatText = formatLabel(record.config.format);
   $: playerCount = record.db.participant.length;
+  $: participantLabel = record.config.participantType === 'team' ? 'equipos' : 'jugadores';
   $: eliminationStage = getEliminationStage(record);
   $: showGenerate =
     record.config.format === 'groups_then_elimination' && !eliminationStage && groupComplete;
@@ -142,7 +143,7 @@
           <span class="badge status-{record.status}">{statusLabel(record.status)}</span>
         </div>
         <p class="meta">
-          {formatText} · {playerCount} jugadores · Actualizado {formatDate(record.updatedAt)}
+          {formatText} · {playerCount} {participantLabel} · Actualizado {formatDate(record.updatedAt)}
         </p>
       </div>
     </div>
