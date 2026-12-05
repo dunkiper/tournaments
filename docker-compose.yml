@@ -1,5 +1,6 @@
 services:
   app:
+    container_name: tournaments-app
     build: .
     ports:
       - "8080:8080"
@@ -18,6 +19,8 @@ services:
       - SESSION_SECURE=false
       - SESSION_SAME_SITE=lax
       - SESSION_MAX_AGE=86400000
+    networks:
+      - frontend
     restart: unless-stopped
     healthcheck:
       test:
@@ -30,3 +33,8 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+
+networks:
+  frontend:
+    external: true
+    name: red_principal
