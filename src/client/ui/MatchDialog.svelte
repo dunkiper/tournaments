@@ -6,6 +6,7 @@
     matchNote,
     matchSets,
     matchWalkover,
+    participantMembers,
     participantName,
   } from '../../core/tournament';
   import {
@@ -39,6 +40,9 @@
   $: global = globalResult(sets, true, allowDraws);
   $: player1 = participantName(record, match.opponent1?.id);
   $: player2 = participantName(record, match.opponent2?.id);
+  $: members1 = participantMembers(record, match.opponent1?.id);
+  $: members2 = participantMembers(record, match.opponent2?.id);
+  $: isTeam = record.config.participantType === 'team';
   $: startedSets = sets.filter(isSetStarted);
   $: invalidSets = startedSets
     .map((set) => validateSet(set, scoring))
@@ -134,13 +138,23 @@
     </header>
 
     <div class="scoreboard">
-      <div class="player-name">{player1}</div>
+      <div class="player-name">
+        {player1}
+        {#if isTeam && members1.length > 0}
+          <small class="members">{members1.join(' + ')}</small>
+        {/if}
+      </div>
       <div class="big-score">
         <span>{global.a}</span>
         <span class="dash">–</span>
         <span>{global.b}</span>
       </div>
-      <div class="player-name">{player2}</div>
+      <div class="player-name">
+        {player2}
+        {#if isTeam && members2.length > 0}
+          <small class="members">{members2.join(' + ')}</small>
+        {/if}
+      </div>
     </div>
 
     {#if walkover}

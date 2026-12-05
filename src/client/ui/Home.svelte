@@ -65,7 +65,7 @@
               <span class="badge status-{summary.status}">{statusLabel(summary.status)}</span>
             </div>
             <h2>{summary.name}</h2>
-            <p class="meta">{formatLabel(summary.format)} · {summary.participantCount} jugadores</p>
+            <p class="meta">{formatLabel(summary.format)} · {summary.participantCount} {summary.participantType === 'team' ? 'equipos' : 'jugadores'}</p>
             <p class="meta muted">Actualizado {formatDate(summary.updatedAt)}</p>
             <span class="card-link">Abrir torneo →</span>
           </button>

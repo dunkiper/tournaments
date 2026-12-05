@@ -46,7 +46,7 @@
         <div><dt>Estado</dt><dd>{statusLabel(record.status)}</dd></div>
         <div><dt>Creado</dt><dd>{formatDate(record.createdAt)}</dd></div>
         <div><dt>Actualizado</dt><dd>{formatDate(record.updatedAt)}</dd></div>
-        <div><dt>Participantes</dt><dd>{record.db.participant.length}</dd></div>
+        <div><dt>{record.config.participantType === 'team' ? 'Equipos' : 'Participantes'}</dt><dd>{record.db.participant.length}</dd></div>
         <div><dt>Partidos</dt><dd>{record.db.match.length}</dd></div>
       </dl>
     </div>

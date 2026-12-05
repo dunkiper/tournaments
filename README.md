@@ -2,7 +2,7 @@
 
 Aplicación web para organizar torneos de tenis de mesa entre amigos:
 grupos round robin, eliminación simple o doble, fase doble (grupos → eliminatoria),
-cuadro visual y resultados por sets.
+cuadro visual, resultados por sets y torneos de dobles/equipos.
 
 Sin cuentas ni inscripciones públicas. Puede funcionar de dos maneras:
 
@@ -54,7 +54,13 @@ npm run check:server   # TypeScript del servidor
 
 ## Funcionalidad
 
-- Alta de jugadores en bloque, una línea por jugador, con deduplicación.
+- Alta de participantes en bloque, una línea por participante, con deduplicación.
+- **Individuales o equipos**: en el asistente se elige el tipo de participante.
+  - Individuales: una línea por jugador.
+  - Equipos (dobles por defecto, tamaño configurable de 2 a 8 para otros deportes):
+    `Ana; Luis` (sin nombre) o `Pareja 1; Ana; Luis` (con nombre). Si no hay
+    nombre de equipo, se muestra directamente `Ana / Luis` en el cuadro.
+    Se valida que cada equipo tenga exactamente el tamaño configurado.
 - Siembra aleatoria opcional (Fisher-Yates con `crypto`).
 - Formatos:
   - solo round robin (con grupos),
@@ -110,6 +116,19 @@ Dockerfile              build de SPA + servidor
 docker-compose.yml      servicio con volumen ./data:/data
 ```
 
+## Autenticación (fase 3)
+
+La API (`/api/*`) está protegida con sesión: cookie `session-id` httpOnly,
+`SameSite=Lax`, firmada con `SESSION_SECRET`. La SPA pública no requiere login.
+
+- `POST /api/login` con `{user, password}` → crea sesión en SQLite.
+- `POST /api/logout` y `GET /api/session` para comprobar/cerrar sesión.
+- Las credenciales salen de variables de entorno: `ADMIN_USER` y
+  `ADMIN_PASSWORD_HASH` (bcrypt; en `.env` escapa los `$` como `$$` porque
+  Docker Compose interpreta `$` como variable). Ver `.env.example`.
+- La conexión SSE admite la sesión por query `?session=...` porque
+  `EventSource` no puede enviar cabeceras.
+
 ## Sincronización (fase 2)
 
 El servidor no ejecuta `brackets-manager`: el core sigue en el cliente y envía el
@@ -141,8 +160,5 @@ GET    /api/tournaments/:id/events (SSE de un torneo)
 
 ### Limitaciones actuales
 
-- No hay autenticación: pensado para una red local de confianza.
 - Solo el organizador edita; el servidor no resuelve conflictos de negocio, solo
   evita sobrescribir versiones antiguas.
-- Para exponerlo fuera de la red local conviene añadir HTTPS y autenticación
-  (fase M7 del plan).

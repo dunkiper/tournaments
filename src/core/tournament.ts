@@ -277,6 +277,20 @@ export function participantById(
   return record.db.participant.find((item) => item.id === id);
 }
 
+/**
+ * Devuelve los miembros de un participante tipo equipo (campo extra `members`).
+ * Vacío para individuales.
+ */
+export function participantMembers(
+  record: TournamentRecord,
+  id: Id | null | undefined,
+): string[] {
+  const participant = participantById(record, id) as
+    | (Participant & { members?: string[] })
+    | undefined;
+  return Array.isArray(participant?.members) ? participant.members : [];
+}
+
 export function matchSets(match: Match): MatchExtra['sets'] {
   const extra = match as Match & Partial<MatchExtra>;
   return Array.isArray(extra.sets) ? extra.sets : [];
@@ -301,6 +315,7 @@ export function summaryFromRecord(record: TournamentRecord): TournamentSummary {
     updatedAt: record.updatedAt,
     participantCount: record.db.participant.length,
     format: record.config.format,
+    participantType: record.config.participantType,
     version: record.version,
   };
 }

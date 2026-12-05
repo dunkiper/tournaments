@@ -183,6 +183,7 @@ export function createStore(path: string): TournamentStore {
       updatedAt: record.updatedAt,
       participantCount: record.db.participant.length,
       format: record.config.format,
+      participantType: record.config.participantType,
       version: record.version,
     };
   }

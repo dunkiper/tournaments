@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { parsePlayers, shuffle, nextPowerOfTwo } from '../../core/players';
+  import { parsePlayers, shuffle, nextPowerOfTwo, validateTeamPlayers } from '../../core/players';
   import { formatLabel } from '../../core/tournament';
   import type {
     EliminationType,
@@ -14,7 +14,7 @@
   export let onCancel: () => void;
   export let onCreate: (input: NewTournamentInput) => Promise<void> | void;
 
-  const example = [
+  const exampleIndividual = [
     'Juan Pérez',
     'María López',
     'Carlos Ruiz',
@@ -25,11 +25,19 @@
     'Elena Vidal',
   ].join('\n');
 
+  const exampleTeam = [
+    'Ana Torres; Luis García',
+    'María López; Pablo Sánchez',
+    'Carlos Ruiz; Diego Martín',
+    'Lucía Gómez; Elena Vidal',
+  ].join('\n');
+
   let step = 1;
   let name = 'Torneo de tenis de mesa';
   let format: TournamentFormat = 'groups_then_elimination';
   let playersText = '';
   let participantType: ParticipantType = 'individual';
+  let teamSize = 2;
   let groupCount = 4;
   let qualifiersPerGroup = 2;
   let roundRobinMode: RoundRobinMode = 'simple';
@@ -44,7 +52,8 @@
   let error = '';
   let submitting = false;
 
-  $: players = parsePlayers(playersText, participantType);
+  $: players = parsePlayers(playersText, participantType, teamSize);
+  $: teamErrors = participantType === 'team' ? validateTeamPlayers(players, teamSize) : [];
   $: playerCount = players.length;
   $: maxGroups = Math.max(1, Math.floor(playerCount / 2));
   $: groupSize = groupCount > 0 ? Math.ceil(playerCount / groupCount) : 0;
@@ -60,6 +69,7 @@
   $: canCreate =
     name.trim().length > 0 &&
     playerCount >= 2 &&
+    teamErrors.length === 0 &&
     (!needsGroups ||
       (groupCount >= 1 &&
         groupCount <= maxGroups &&
@@ -140,6 +150,7 @@
       },
       crossing: 'seeded',
       participantType,
+      teamSize: participantType === 'team' ? teamSize : undefined,
     };
 
     const ordered = shuffleSeeding ? shuffle(players) : players;
@@ -192,16 +203,55 @@
       </div>
     {:else if step === 2}
       <div class="field">
-        <span>Jugadores en bloque</span>
+        <span>Tipo de participante</span>
+        <div class="segmented">
+          <button
+            type="button"
+            class="segment"
+            class:active={participantType === 'individual'}
+            on:click={() => (participantType = 'individual')}
+          >
+            Individuales
+          </button>
+          <button
+            type="button"
+            class="segment"
+            class:active={participantType === 'team'}
+            on:click={() => (participantType = 'team')}
+          >
+            Equipos (dobles)
+          </button>
+        </div>
+      </div>
+
+      {#if participantType === 'team'}
+        <label class="field">
+          <span>Tamaño del equipo</span>
+          <input type="number" min="2" max="8" bind:value={teamSize} />
+          <small class="muted">Por defecto 2 (dobles). Puedes subirlo para otros deportes.</small>
+        </label>
+      {/if}
+
+      <div class="field">
+        <span>{participantType === 'team' ? 'Equipos en bloque' : 'Jugadores en bloque'}</span>
         <textarea
           rows="10"
           bind:value={playersText}
-          placeholder={'Un jugador por línea:\nJuan Pérez\nMaría López\nCarlos Ruiz'}
+          placeholder={participantType === 'team'
+            ? 'Un equipo por línea:\nAna Torres; Luis García\nPareja 2; María López; Pablo Sánchez'
+            : 'Un jugador por línea:\nJuan Pérez\nMaría López\nCarlos Ruiz'}
         ></textarea>
         <div class="field-row">
-          <small class="muted">{playerCount} jugadores detectados</small>
+          <small class="muted">
+            {playerCount} {participantType === 'team' ? 'equipos' : 'jugadores'} detectados
+          </small>
           <div class="inline-actions">
-            <button class="btn tiny ghost" type="button" on:click={() => (playersText = example)}>
+            <button
+              class="btn tiny ghost"
+              type="button"
+              on:click={() =>
+                (playersText = participantType === 'team' ? exampleTeam : exampleIndividual)}
+            >
               Cargar ejemplo
             </button>
             <button class="btn tiny ghost" type="button" on:click={() => (playersText = '')}>
@@ -209,7 +259,21 @@
             </button>
           </div>
         </div>
+        {#if participantType === 'team'}
+          <small class="muted">
+            Formato: <code>Nombre opcional; Jugador 1; Jugador 2</code>. Si no pones nombre,
+            se usa «Jugador 1 / Jugador 2».
+          </small>
+        {/if}
       </div>
+
+      {#if teamErrors.length > 0}
+        <div class="notice error">
+          {#each teamErrors as teamError}
+            <p>{teamError}</p>
+          {/each}
+        </div>
+      {/if}
 
       {#if playerCount > 0}
         <div class="chips">
@@ -221,10 +285,6 @@
           {/if}
         </div>
       {/if}
-
-      <p class="notice">
-        Individuales por ahora. El modelo de datos ya está preparado para equipos y dobles.
-      </p>
     {:else}
       {#if needsGroups}
         <div class="options-grid">
@@ -310,7 +370,7 @@
       <div class="summary">
         <h3>Resumen</h3>
         <p><strong>{name || 'Sin nombre'}</strong></p>
-        <p>{formatLabel(format)} · {playerCount} jugadores</p>
+        <p>{formatLabel(format)} · {playerCount} {participantType === 'team' ? 'equipos' : 'jugadores'}</p>
         {#if needsGroups}
           <p>{groupCount} grupos · {qualifiersPerGroup} clasificados por grupo</p>
         {/if}
