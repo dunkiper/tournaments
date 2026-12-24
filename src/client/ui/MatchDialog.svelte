@@ -181,14 +181,28 @@
             type="number"
             min="0"
             inputmode="numeric"
+            placeholder="0"
             value={set.a}
+            on:focus={(event) => {
+              if (event.currentTarget.value === '0') event.currentTarget.value = '';
+            }}
+            on:blur={(event) => {
+              if (event.currentTarget.value === '') event.currentTarget.value = '0';
+            }}
             on:input={(event) => updateSet(index, 'a', event.currentTarget.value)}
           />
           <input
             type="number"
             min="0"
             inputmode="numeric"
+            placeholder="0"
             value={set.b}
+            on:focus={(event) => {
+              if (event.currentTarget.value === '0') event.currentTarget.value = '';
+            }}
+            on:blur={(event) => {
+              if (event.currentTarget.value === '') event.currentTarget.value = '0';
+            }}
             on:input={(event) => updateSet(index, 'b', event.currentTarget.value)}
           />
           <button
