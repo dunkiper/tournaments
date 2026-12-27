@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4f8cff" />
+      <stop offset="1" stop-color="#7c5cff" />
+    </linearGradient>
+    <linearGradient id="blade" x1="16" y1="7" x2="48" y2="39" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff7a6e" />
+      <stop offset="1" stop-color="#d92d3f" />
+    </linearGradient>
+    <linearGradient id="wood" x1="27.5" y1="37" x2="36.5" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffe3a1" />
+      <stop offset="1" stop-color="#f2b33d" />
+    </linearGradient>
+    <radialGradient id="ball" cx="9.2" cy="9.2" r="9" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" />
+      <stop offset="1" stop-color="#dfe7f5" />
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)" />
+  <g transform="rotate(45 32 32)">
+    <rect x="27.5" y="37" width="9" height="20.5" rx="4.5" fill="url(#wood)" />
+    <rect x="27" y="38" width="10" height="3.2" rx="1.6" fill="#ffe9b8" />
+    <circle cx="32" cy="23" r="16" fill="url(#blade)" />
+    <circle cx="25.5" cy="16.5" r="4.2" fill="#ffffff" opacity="0.22" />
+  </g>
+  <circle cx="11.5" cy="11.5" r="7.5" fill="url(#ball)" />
+</svg>
