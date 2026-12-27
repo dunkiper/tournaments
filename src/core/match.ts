@@ -39,12 +39,13 @@ export async function saveMatch(
 
   const inRoundRobin = stage.type === 'round_robin';
   const sets = options.sets.filter(isSetStarted);
+  const walkover = options.finished ? options.walkover : undefined;
 
-  if (options.finished && !options.walkover && sets.length === 0) {
+  if (options.finished && !walkover && sets.length === 0) {
     throw new Error('Añade al menos un set para finalizar el partido.');
   }
 
-  if (!options.walkover) {
+  if (!walkover) {
     for (const set of sets) {
       const validation = validateSet(set, record.config.scoring);
       if (!validation.valid && !record.config.scoring.allowInvalidSets) {
@@ -55,17 +56,22 @@ export async function saveMatch(
 
   const manager = getManager();
 
-  if (match.status === MatchStatus.Completed) {
+  if (match.status === MatchStatus.Completed || match.status === MatchStatus.Archived) {
     try {
       await manager.reset.matchResults(match.id);
     } catch {
+      if (!options.finished) {
+        throw new Error(
+          'No se puede volver a borrador porque hay partidos posteriores ya iniciados o finalizados.',
+        );
+      }
       // Si el partido está bloqueado por una ronda posterior, el update de abajo
       // dará un error más descriptivo.
     }
   }
 
-  if (options.walkover) {
-    const winner = options.walkover;
+  if (walkover) {
+    const winner = walkover;
     const walkoverUpdate: MatchUpdate = {
       id: match.id,
       sets: [],

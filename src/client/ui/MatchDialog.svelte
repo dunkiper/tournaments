@@ -48,7 +48,8 @@
     .map((set) => validateSet(set, scoring))
     .filter((validation) => !validation.valid);
   $: hasInvalid = invalidSets.length > 0 && !scoring.allowInvalidSets;
-  $: alreadyFinished = match.status === MatchStatus.Completed;
+  $: alreadyFinished =
+    match.status === MatchStatus.Completed || match.status === MatchStatus.Archived;
 
   function updateSet(index: number, side: 'a' | 'b', raw: string) {
     const value = Math.max(0, Math.floor(Number(raw) || 0));
@@ -88,7 +89,7 @@
         matchId: match.id,
         sets: sets.filter(isSetStarted),
         finished: finish,
-        walkover,
+        walkover: finish ? walkover : undefined,
         note,
       });
     } catch (caught) {
@@ -249,7 +250,17 @@
     <footer class="modal-foot">
       <button class="btn ghost" type="button" on:click={onClose} disabled={saving}>Cancelar</button>
       <div class="foot-actions">
-        {#if !alreadyFinished}
+        {#if alreadyFinished}
+          <button
+            class="btn ghost"
+            type="button"
+            title="Quita el ganador y guarda el partido como borrador"
+            on:click={() => save(false)}
+            disabled={saving || hasInvalid}
+          >
+            Volver a borrador
+          </button>
+        {:else}
           <button class="btn ghost" type="button" on:click={() => save(false)} disabled={saving || hasInvalid}>
             Guardar borrador
           </button>
