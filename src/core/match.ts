@@ -24,6 +24,18 @@ type MatchUpdate = DeepPartial<Match> & {
   note?: string;
 };
 
+function isLockedError(error: unknown): boolean {
+  return error instanceof Error && /locked/i.test(error.message);
+}
+
+function lockedMatchError(finished: boolean): Error {
+  return new Error(
+    finished
+      ? 'No se pueden guardar cambios en este partido porque ya hay partidos posteriores iniciados o finalizados.'
+      : 'No se puede volver a borrador porque ya hay partidos posteriores iniciados o finalizados.',
+  );
+}
+
 export async function saveMatch(
   record: TournamentRecord,
   options: SaveMatchOptions,
@@ -59,14 +71,14 @@ export async function saveMatch(
   if (match.status === MatchStatus.Completed || match.status === MatchStatus.Archived) {
     try {
       await manager.reset.matchResults(match.id);
-    } catch {
-      if (!options.finished) {
-        throw new Error(
-          'No se puede volver a borrador porque hay partidos posteriores ya iniciados o finalizados.',
-        );
+    } catch (error) {
+      if (isLockedError(error)) {
+        throw lockedMatchError(options.finished);
       }
-      // Si el partido está bloqueado por una ronda posterior, el update de abajo
-      // dará un error más descriptivo.
+      if (!options.finished) {
+        throw lockedMatchError(false);
+      }
+      // Si el partido está bloqueado por otra causa, el update de abajo dará el error.
     }
   }
 
@@ -87,7 +99,12 @@ export async function saveMatch(
         forfeit: winner === 'a',
       },
     };
-    await manager.update.match(walkoverUpdate);
+    try {
+      await manager.update.match(walkoverUpdate);
+    } catch (error) {
+      if (isLockedError(error)) throw lockedMatchError(true);
+      throw error;
+    }
     return syncRecord(record);
   }
 
@@ -122,6 +139,11 @@ export async function saveMatch(
     payload.opponent2 = { score: b };
   }
 
-  await manager.update.match(payload);
+  try {
+    await manager.update.match(payload);
+  } catch (error) {
+    if (isLockedError(error)) throw lockedMatchError(true);
+    throw error;
+  }
   return syncRecord(record);
 }
