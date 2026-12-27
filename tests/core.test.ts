@@ -18,8 +18,10 @@ import {
   initializeStages,
   isByeMatch,
   isMatchPlayable,
+  matchWalkover,
   participantMembers,
 } from '../src/core/tournament';
+import { saveMatch } from '../src/core/match';
 import type { TournamentRecord } from '../src/core/types';
 import {
   formatSets,
@@ -27,7 +29,7 @@ import {
   setsWon,
   validateSet,
 } from '../src/core/tennis';
-import { DEFAULT_CONFIG } from '../src/core/types';
+import { DEFAULT_CONFIG, MatchStatus } from '../src/core/types';
 
 describe('parsePlayers', () => {
   it('ignores empty lines and comments', () => {
@@ -524,5 +526,181 @@ describe('team tournaments', () => {
         expect(typeof participantMembers(initialized, id)).toBe('object');
       }
     }
+  });
+});
+
+describe('saveMatch', () => {
+  afterEach(() => {
+    delete (globalThis as { window?: unknown }).window;
+  });
+
+  function setupWindow() {
+    const storage = new InMemoryDatabase();
+    const manager = new BracketsManager(storage);
+    (globalThis as { window?: unknown }).window = {
+      bracketsManager: manager,
+      inMemoryDatabase: storage,
+    };
+    return manager;
+  }
+
+  async function createSimpleRecord(
+    format: 'round_robin' | 'single_elimination' = 'round_robin',
+  ) {
+    const playerNames = format === 'round_robin' ? 'Ana\nLuis' : 'Ana\nLuis\nMarta\nPablo';
+    return createTournament({
+      name: 'Prueba de borrador',
+      players: parsePlayers(playerNames),
+      config: { ...DEFAULT_CONFIG, format, groupCount: 1 },
+    });
+  }
+
+  it('permite volver a borrador un partido finalizado', async () => {
+    setupWindow();
+    const record = await createSimpleRecord();
+    const match = record.db.match.find(isMatchPlayable)!;
+
+    const finished = await saveMatch(record, {
+      matchId: match.id,
+      sets: [
+        { a: 11, b: 8 },
+        { a: 11, b: 9 },
+      ],
+      finished: true,
+    });
+    const done = finished.db.match.find((item) => item.id === match.id)!;
+    expect(done.status).toBe(MatchStatus.Completed);
+    expect(done.opponent1?.result).toBe('win');
+
+    const reverted = await saveMatch(finished, {
+      matchId: match.id,
+      sets: [
+        { a: 11, b: 8 },
+        { a: 9, b: 11 },
+      ],
+      finished: false,
+    });
+    const draft = reverted.db.match.find((item) => item.id === match.id)!;
+    expect(draft.status).not.toBe(MatchStatus.Completed);
+    expect(draft.opponent1?.result).toBeUndefined();
+    expect(draft.opponent2?.result).toBeUndefined();
+    expect(draft.opponent1?.score).toBe(1);
+    expect(draft.opponent2?.score).toBe(1);
+    expect(reverted.status).toBe('groups');
+  });
+
+  it('limpia el walkover al volver a borrador', async () => {
+    setupWindow();
+    const record = await createSimpleRecord();
+    const match = record.db.match.find(isMatchPlayable)!;
+
+    const finished = await saveMatch(record, {
+      matchId: match.id,
+      sets: [],
+      finished: true,
+      walkover: 'a',
+    });
+    const done = finished.db.match.find((item) => item.id === match.id)!;
+    expect(done.status).toBe(MatchStatus.Completed);
+    expect(matchWalkover(done)).toBe('a');
+
+    const reverted = await saveMatch(finished, {
+      matchId: match.id,
+      sets: [],
+      finished: false,
+      walkover: 'a',
+    });
+    const draft = reverted.db.match.find((item) => item.id === match.id)!;
+    expect(draft.status).not.toBe(MatchStatus.Completed);
+    expect(matchWalkover(draft)).toBeUndefined();
+    expect(draft.opponent1?.forfeit).toBeUndefined();
+    expect(draft.opponent2?.forfeit).toBeUndefined();
+    expect(draft.opponent1?.result).toBeUndefined();
+  });
+
+  it('limpia la ronda siguiente al volver a borrador en eliminatoria', async () => {
+    setupWindow();
+    const record = await createSimpleRecord('single_elimination');
+    const semi = record.db.match.filter(isMatchPlayable)[0];
+
+    const finished = await saveMatch(record, {
+      matchId: semi.id,
+      sets: [
+        { a: 11, b: 5 },
+        { a: 11, b: 6 },
+      ],
+      finished: true,
+    });
+    const doneSemi = finished.db.match.find((item) => item.id === semi.id)!;
+    const winnerId =
+      doneSemi.opponent1?.result === 'win' ? doneSemi.opponent1?.id : doneSemi.opponent2?.id;
+    const nextBefore = finished.db.match.find(
+      (item) =>
+        item.id !== semi.id &&
+        (item.opponent1?.id === winnerId || item.opponent2?.id === winnerId),
+    );
+    expect(nextBefore).toBeDefined();
+
+    const reverted = await saveMatch(finished, {
+      matchId: semi.id,
+      sets: [
+        { a: 11, b: 5 },
+        { a: 11, b: 6 },
+      ],
+      finished: false,
+    });
+    const nextAfter = reverted.db.match.find((item) => item.id === nextBefore!.id)!;
+    expect(nextAfter.opponent1?.id).not.toBe(winnerId);
+    expect(nextAfter.opponent2?.id).not.toBe(winnerId);
+  });
+
+  it('no vuelve a borrador si un partido posterior ya está finalizado', async () => {
+    const manager = setupWindow();
+    const record = await createSimpleRecord('single_elimination');
+    const semis = record.db.match.filter(isMatchPlayable);
+
+    let current = await saveMatch(record, {
+      matchId: semis[0].id,
+      sets: [
+        { a: 11, b: 5 },
+        { a: 11, b: 6 },
+      ],
+      finished: true,
+    });
+    current = await saveMatch(current, {
+      matchId: semis[1].id,
+      sets: [
+        { a: 11, b: 5 },
+        { a: 11, b: 6 },
+      ],
+      finished: true,
+    });
+    const final = current.db.match.find(
+      (item) => item.id !== semis[0].id && item.id !== semis[1].id && isMatchPlayable(item),
+    )!;
+    current = await saveMatch(current, {
+      matchId: final.id,
+      sets: [
+        { a: 11, b: 7 },
+        { a: 11, b: 8 },
+      ],
+      finished: true,
+    });
+
+    await expect(
+      saveMatch(current, {
+        matchId: semis[0].id,
+        sets: [
+          { a: 11, b: 5 },
+          { a: 11, b: 6 },
+        ],
+        finished: false,
+      }),
+    ).rejects.toThrow(/volver a borrador/i);
+
+    const db = await manager.export();
+    const semiAfter = db.match.find((item) => item.id === semis[0].id)!;
+    expect(semiAfter.status).toBe(MatchStatus.Archived);
+    expect(semiAfter.opponent1?.result ?? semiAfter.opponent2?.result).toBe('win');
   });
 });

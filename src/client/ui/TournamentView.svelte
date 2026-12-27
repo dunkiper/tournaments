@@ -94,7 +94,7 @@
     const updated = await saveMatch(record, options);
     await onSaved(updated);
     selectedMatch = null;
-    notify('Resultado guardado.');
+    notify(options.finished ? 'Resultado guardado.' : 'Borrador guardado.');
   }
 
   async function handleGenerate() {
