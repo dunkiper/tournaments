@@ -555,6 +555,39 @@ describe('saveMatch', () => {
     });
   }
 
+  async function finishFourPlayerElimination() {
+    const manager = setupWindow();
+    const record = await createSimpleRecord('single_elimination');
+    const semis = record.db.match.filter(isMatchPlayable);
+    const sets = [
+      { a: 11, b: 5 },
+      { a: 11, b: 6 },
+    ];
+
+    let current = await saveMatch(record, {
+      matchId: semis[0].id,
+      sets,
+      finished: true,
+    });
+    current = await saveMatch(current, {
+      matchId: semis[1].id,
+      sets,
+      finished: true,
+    });
+    const final = current.db.match.find(
+      (item) => item.id !== semis[0].id && item.id !== semis[1].id && isMatchPlayable(item),
+    )!;
+    current = await saveMatch(current, {
+      matchId: final.id,
+      sets: [
+        { a: 11, b: 7 },
+        { a: 11, b: 8 },
+      ],
+      finished: true,
+    });
+    return { manager, current, semis };
+  }
+
   it('permite volver a borrador un partido finalizado', async () => {
     setupWindow();
     const record = await createSimpleRecord();
@@ -655,37 +688,7 @@ describe('saveMatch', () => {
   });
 
   it('no vuelve a borrador si un partido posterior ya está finalizado', async () => {
-    const manager = setupWindow();
-    const record = await createSimpleRecord('single_elimination');
-    const semis = record.db.match.filter(isMatchPlayable);
-
-    let current = await saveMatch(record, {
-      matchId: semis[0].id,
-      sets: [
-        { a: 11, b: 5 },
-        { a: 11, b: 6 },
-      ],
-      finished: true,
-    });
-    current = await saveMatch(current, {
-      matchId: semis[1].id,
-      sets: [
-        { a: 11, b: 5 },
-        { a: 11, b: 6 },
-      ],
-      finished: true,
-    });
-    const final = current.db.match.find(
-      (item) => item.id !== semis[0].id && item.id !== semis[1].id && isMatchPlayable(item),
-    )!;
-    current = await saveMatch(current, {
-      matchId: final.id,
-      sets: [
-        { a: 11, b: 7 },
-        { a: 11, b: 8 },
-      ],
-      finished: true,
-    });
+    const { manager, current, semis } = await finishFourPlayerElimination();
 
     await expect(
       saveMatch(current, {
@@ -696,11 +699,30 @@ describe('saveMatch', () => {
         ],
         finished: false,
       }),
-    ).rejects.toThrow(/volver a borrador/i);
+    ).rejects.toThrow(
+      'No se puede volver a borrador porque ya hay partidos posteriores iniciados o finalizados.',
+    );
 
     const db = await manager.export();
     const semiAfter = db.match.find((item) => item.id === semis[0].id)!;
     expect(semiAfter.status).toBe(MatchStatus.Archived);
     expect(semiAfter.opponent1?.result ?? semiAfter.opponent2?.result).toBe('win');
+  });
+
+  it('traduce el error al guardar cambios en un partido bloqueado por rondas posteriores', async () => {
+    const { current, semis } = await finishFourPlayerElimination();
+
+    await expect(
+      saveMatch(current, {
+        matchId: semis[0].id,
+        sets: [
+          { a: 11, b: 9 },
+          { a: 11, b: 7 },
+        ],
+        finished: true,
+      }),
+    ).rejects.toThrow(
+      'No se pueden guardar cambios en este partido porque ya hay partidos posteriores iniciados o finalizados.',
+    );
   });
 });
